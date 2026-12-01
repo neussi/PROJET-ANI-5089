@@ -1,0 +1,35 @@
+# Build & Jenga / Nkentseu (ne jamais copier les kits ni les binaires)
+build/
+bin/
+out/
+.jenga/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+*.exe
+*.pdb
+
+# Fichiers lourds interdits dans l'historique Git (à mettre dans les Releases GitHub)
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.tga
+*.wav
+*.ogg
+*.mp3
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
