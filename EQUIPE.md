@@ -3,7 +3,7 @@
 > Document arrêté en **Semaine 1 (S1)** — Projet `VR-47` (`ANI-IA-5089`).
 
 ## Membres
-1. **NEUSSI NJIETCHEU PATRICE EUGENE**
+1. **NEUSSI NJIETCHEU PATRICE EUGENE** — Matricule `24P820` ([journal/24P820.md](journal/24P820.md))
 2. **GOUFAN A ETONG ARMEL KEVIN**
 
 ---
