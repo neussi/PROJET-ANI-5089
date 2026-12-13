@@ -4,14 +4,15 @@
 
 ---
 
-## Kits & Outils du Cours
-- **Nkentseu / Jenga** (`NKXR`, `NKRenderer`, `NKRHI`, `NKAudio`) : fourni dans le cadre de l'UE `ANI-IA-5089` (auteur / enseignant : Rodolf Séderis TEUGUIA TADJUIDJE).
+## 1. Kits & Outils du Cours
+- **Nkentseu Engine & Jenga Build System (`v2.9.0`)** — modules `NKXR`, `NKRenderer`, `NKRHI`, `NKAudio`, `NKMedia`, `NKWindow`, `NKEvent`, `NKFileSystem`, `NKTime`, `NKLogger`, `NKMath`, `NKContainers`, `NKMemory`, `NKCore`, `NKPlatform` : fournis dans le cadre de l'UE `ANI-IA-5089` (auteur / enseignant : **TEUGUIA TADJUIDJE Rodolf Séderis — Rihen**).
+- **Architecture de référence stéréo partagée (`rMain` 2D + `rEye[2]` offscreen)** : adaptée du patron canonique documenté dans `Applications/NKXRDemo` du kit Nkentseu.
 
-## Assistance à l'organisation et aux gabarits documentaires
-- **Antigravity (assistant IA)** : aide à la structuration initiale du dépôt GitHub (`README.md`, `EQUIPE.md`, `DECISIONS.md`, `MESURES.md`, `CREDITS.md`, gabarits `docs/` et `journal/`), relue et adaptée par l'équipe.
+## 2. Géométrie 3D & Matériaux
+- **Aucun modèle `.obj`/`.fbx`/`.gltf` ni texture externe téléchargée :** toute l'architecture du hall (`10,40 × 7,60 × 3,20 m`), le mètre virtuel gradué de `1,00 m`, les 8 meubles paramétrés (`assets/meubles.cfg`), le personnage articulé du guide virtuel, le pupitre spatial 3D et les rubans de trajectoires au sol sont assemblés procéduralement par l'équipe à partir des primitives unitaires natives de `NKRenderer::NkMeshSystem` (`GetCube()`, `GetSphere()`).
 
-## Modèles 3D & Textures
-- *À compléter si des ressources externes ou procédurales externes sont utilisées (nom, source, licence).*
+## 3. Sons & Spatialisation 3D (`NKAudio`)
+- **Aucun fichier audio externe (`.wav`, `.mp3`, `.ogg`) importé :** afin de respecter l'interdiction des binaires multimédias lourds dans Git et d'éviter tout problème de licence, les 6 signatures sonores spatialisées (accord de départ en La majeur, validation d'étape en Do majeur, appel d'attente du guide en quinte, clic de pose de meuble, accord final et balise harmonique modulée du guide) sont synthétisées au démarrage via `nkentseu::audio::AudioGenerator` (`GenerateChord`, `GenerateTone`, `ApplyEnvelope`, `ApplyLfo`) et spatialisées en 3D binaurale via `AudioEngine::GenerateSyntheticHrtf` (`src/interface/AudioSpatial.cpp`).
 
-## Sons (`NKAudio`)
-- *À compléter avec la source de chaque fichier audio (ou mentionner s'il a été enregistré par l'équipe dans la pièce réelle).*
+## 4. Assistance logicielle / IA
+- **Antigravity (assistant IA de codage)** : utilisé comme outil d'assistance pour la mise en place du squelette documentaire, l'écriture et le débogage de modules C++ sans STL sur l'API Nkentseu (`HallPiece`, `InteractionVR`, `GrilleNavigation`, `GuideVirtuel`, `AudioSpatial`, `main.cpp`, `ProjetVR47.jenga`), ainsi que l'automatisation des bancs de mesure exécutés réellement sur la machine de l'équipe. Tout le code et les mesures ont été compilés, vérifiés visuellement sur deux backends (`OpenGL` et `Software`) et validés sur le poste de développement.
