@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ProjetVR47.jenga — Fichier de construction Jenga du projet VR-47 (ANI-IA-5089)
+"Le guide virtuel qui trouve son chemin"
+
+IMPORTANT : Le kit Nkentseu n'est jamais recopié dans ce dépôt.
+Définissez la variable d'environnement NKENTSEU_ROOT pointant vers votre
+installation locale du kit Nkentseu (par défaut : ../Nkentseu).
+"""
+import os
+from Jenga import *
+
+NK_ROOT = os.environ.get("NKENTSEU_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Nkentseu")))
+NK_VULKAN_INC = os.path.join(NK_ROOT, "Externals", "Libs", "Vulkan-Headers-1.4.350", "include")
+
+# Lien symbolique local non versionné (ignoré par .gitignore) vers Resources/ du kit
+# afin que NkPath::LocateResource trouve les shaders .nksl sans dupliquer le kit.
+_LOCAL_RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Resources")
+_KIT_RES = os.path.join(NK_ROOT, "Resources")
+if os.path.isdir(_KIT_RES) and not os.path.exists(_LOCAL_RES):
+    try:
+        os.symlink(_KIT_RES, _LOCAL_RES, target_is_directory=True)
+    except OSError:
+        pass
+
+_NK_MODULE_INCLUDES = [
+    "src",
+    os.path.join(NK_ROOT, "Externals"),
+    os.path.join(NK_ROOT, "Externals", "Libs", "NKGlad", "include"),
+    os.path.join(NK_ROOT, "Kernel", "Foundation", "NKPlatform", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Foundation", "NKCore", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Foundation", "NKMemory", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Foundation", "NKContainers", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Foundation", "NKMath", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKTime", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKStream", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKLogger", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKThreading", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKFileSystem", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKSerialization", "src"),
+    os.path.join(NK_ROOT, "Kernel", "System", "NKReflection", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKEvent", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKWindow", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKImage", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKFont", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKRHI", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKSL", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKRenderer", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKAnima", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKAudio", "src"),
+    os.path.join(NK_ROOT, "Kernel", "Runtime", "NKXR", "src"),
+]
+if os.path.isdir(NK_VULKAN_INC):
+    _NK_MODULE_INCLUDES.append(NK_VULKAN_INC)
+
+# Ordre du plus haut niveau vers les fondations (lieur mono-passe)
+_NK_LIBS = [
+    "NKXR",
+    "NKRenderer",
+    "NKAnima",
+    "NKAudio",
+    "NKMedia",
+    "NKRHI",
+    "NKSL",
+    "NKGLSlang",
+    "NKSPIRVCross",
+    "NKFont",
+    "NKImage",
+    "NKWindow",
+    "NKEvent",
+    "NKGlad",
+    "NKSerialization",
+    "NKReflection",
+    "NKFileSystem",
+    "NKStream",
+    "NKLogger",
+    "NKThreading",
+    "NKTime",
+    "NKMath",
+    "NKContainers",
+    "NKMemory",
+    "NKCore",
+    "NKPlatform",
+]
+
+with workspace("ProjetVR47Wks", location="."):
+    configurations(["Debug", "Release"])
+
+    with project("ProjetVR47"):
+        windowedapp()
+        language("C++")
+        cppdialect("C++17")
+        location(".")
+        files(["src/**.cpp"])
+
+        includedirs(_NK_MODULE_INCLUDES)
+
+        objdir("Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+        targetdir("Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+
+        defines([
+            "NKENTSEU_SERIALIZATION_STATIC_LIB",
+            "NKRENDERER_USE_NKGLAD=1",
+            "NK_RHI_VK_ENABLED",
+            "NKENTSEU_ENABLE_VULKAN_BACKEND=1",
+        ])
+
+        with filter("system:Linux"):
+            usetoolchain("clang-native")
+            defines([
+                "NKENTSEU_FORCE_WINDOWING_XLIB_ONLY",
+                "VK_USE_PLATFORM_XLIB_KHR",
+            ])
+            _nk_dbg_dir = os.path.join(NK_ROOT, "Build", "Lib", "Debug-Linux")
+            _nk_rel_dir = os.path.join(NK_ROOT, "Build", "Lib", "Release-Linux")
+            def _nk_archive(lib_name):
+                if lib_name in ("NKGLSlang", "NKSPIRVCross", "NKGlad"):
+                    p_rel = os.path.join(_nk_rel_dir, f"{lib_name}.a")
+                    if os.path.exists(p_rel):
+                        return p_rel
+                p_dbg = os.path.join(_nk_dbg_dir, f"{lib_name}.a")
+                if os.path.exists(p_dbg):
+                    return p_dbg
+                p_rel = os.path.join(_nk_rel_dir, f"{lib_name}.a")
+                return p_rel if os.path.exists(p_rel) else lib_name
+
+            _vk_link = "vulkan" if os.path.exists("/usr/lib/x86_64-linux-gnu/libvulkan.so") else "/usr/lib/x86_64-linux-gnu/libvulkan.so.1"
+            _asound_link = "asound" if os.path.exists("/usr/lib/x86_64-linux-gnu/libasound.so") else "/usr/lib/x86_64-linux-gnu/libasound.so.2"
+            libdirs([_nk_dbg_dir, _nk_rel_dir])
+            links([_nk_archive(lib) for lib in _NK_LIBS] + [
+                _vk_link, "pthread", "X11", "Xext", "Xrandr", "GL", _asound_link, "dl", "m"
+            ])
+
+        with filter("system:Windows"):
+            defines(["WIN32_LEAN_AND_MEAN", "_UNICODE", "UNICODE"])
+            libdirs([
+                os.path.join(NK_ROOT, "Build", "Lib", "Release-Windows"),
+                os.path.join(NK_ROOT, "Build", "Lib", "Debug-Windows"),
+            ])
+            links(_NK_LIBS + [
+                "user32", "gdi32", "opengl32", "dwmapi", "shell32", "advapi32",
+                "d3d11", "d3d12", "dxgi", "dxguid", "d3dcompiler", "uuid", "ole32", "winmm",
+            ])
+
+        with filter("config:Debug"):
+            defines(["_DEBUG", "DEBUG"])
+            optimize("Off")
+            symbols(True)
+
+        with filter("config:Release"):
+            defines(["NDEBUG"])
+            optimize("Speed")
+            symbols(False)

@@ -1,8 +1,16 @@
 # Build & Jenga / Nkentseu (ne jamais copier les kits ni les binaires)
+Build/
 build/
+Bin/
 bin/
 out/
+logs/
+Resources
+Resources/
 .jenga/
+pyrightconfig.json
+assets/meubles_sauvegarde.cfg
+docs/data/passations_essais_dev.csv
 *.o
 *.obj
 *.a
