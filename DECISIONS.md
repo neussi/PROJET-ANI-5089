@@ -41,6 +41,17 @@
 
 ---
 
+## Semaine 3 (S3 : 14 déc. – 20 déc. 2026)
+
+### Décision S3-1 : Boîtes alignées sur les axes ou forme réelle des meubles tournés dans la grille (Armel Kevin)
+- **Problème :** La grille bloque les cases à partir de la boîte englobante alignée sur les axes de chaque meuble. Une chaise tournée a une boîte plus grande qu'elle : entre `chaise_1` (12°) et `chaise_2` (-10°), l'écart passe de `0,70 m` à `0,61 m`, et le passage n'est plus garanti qu'avec `2 cm` de marge (calcul dans `docs/NAVIGATION.md`). Un meuble un peu plus tourné pourrait fermer un passage qui existe en réalité.
+- **Option A :** Garder les boîtes alignées sur les axes (`CalculerAABBMonde`), comme aujourd'hui : un seul test par obstacle et par case, aucun calcul trigonométrique dans la boucle de reconstruction.
+- **Option B :** Tester la forme réelle du meuble tourné : ramener le centre de chaque case dans le repère du meuble (rotation inverse du lacet), puis le comparer à la demi-taille agrandie de `0,22 m`. Plus juste, mais un cosinus et un sinus de plus par meuble et un calcul de plus par case.
+- **Choix retenu :** **Option A pour l'instant**, avec un critère de bascule vers l'option B.
+- **Raison :** Avec les meubles actuels, le passage entre les deux chaises reste garanti (`0,61 m > 0,59 m`). Je ne change pas un code qui fonctionne avant d'avoir mesuré. En S4, je mesure le temps de reconstruction sur ma machine et je teste le passage en rapprochant les chaises : si un passage nécessaire à la tâche se ferme à cause des rotations, je passe à l'option B et je compare le temps de reconstruction avant et après.
+
+---
+
 ## Semaines 3 à 6 (aperçu des chantiers engagés et à consolider)
 - **Semaine 3 (S3 : 14 déc. – 20 déc. 2026) :** Affinage du comportement social du guide (seuils d'hystérésis attente `2,60 m` / reprise `1,80 m` déjà opérationnels) et premières passations pilotes du protocole `ANI-IA-5089`.
 - **Semaine 4 (S4 : 21 déc. – 27 déc. 2026) :** Comparaison croisée Machine 1 (Patrice) / Machine 2 (Armel) sur les deux backends et analyse fine de l'instanciation GPU (`NK_INSTANCING_GPU_1DRAW=1`).
