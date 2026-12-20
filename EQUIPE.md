@@ -4,7 +4,7 @@
 
 ## Membres
 1. **NEUSSI NJIETCHEU PATRICE EUGENE** — Matricule `24P820` ([journal/24P820.md](journal/24P820.md))
-2. **GOUFAN A ETONG ARMEL KEVIN**
+2. **GOUFAN A ETONG ARMEL KEVIN** — Matricule `22P015` ([journal/22P015.md](journal/22P015.md))
 
 ---
 

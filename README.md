@@ -7,7 +7,7 @@ Le projet compare également deux modes de déplacement VR confortables (**Mode 
 
 ## Équipe (`ANI-IA-5089`)
 - **NEUSSI NJIETCHEU PATRICE EUGENE** — Matricule `24P820` ([journal/24P820.md](journal/24P820.md))
-- **GOUFAN A ETONG ARMEL KEVIN**
+- **GOUFAN A ETONG ARMEL KEVIN** — Matricule `22P015` ([journal/22P015.md](journal/22P015.md))
 
 ## Versions des kits Nkentseu / Jenga
 - **Jenga :** `v2.9.0` (système de build Python C++17 multi-plateforme)
