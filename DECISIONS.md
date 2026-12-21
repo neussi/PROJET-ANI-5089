@@ -30,7 +30,7 @@
 - **Option A :** Grille grossière de `0,50 m` avec A\* 4-connexe brut (très rapide, mais une cellule de `0,50 m` dilatée du rayon d'épaule bouche tout passage de `0,70 m` entre deux chaises et produit des zigzags à `90°`).
 - **Option B :** Grille fine de **`0,15 m`** (`70 × 51 = 3 570` cellules sur `10,40 × 7,60 m`) avec marge de sécurité de **`0,22 m`**, recherche **A\* 8-connexe sans coupe de coin** (tas binaire sur `NkVector`, zéro STL) suivie d'un **lissage par test de visibilité épais (*string-pulling*)**.
 - **Choix retenu :** **Option B (pas `0,15 m` + marge `0,22 m` + lissage par visibilité)**.
-- **Raison :** Entre deux chaises espacées de `0,70 m`, la dilatation `2 × 0,22 m = 0,44 m` laisse un couloir navigable exact de `0,26 m` que le pas `0,15 m` résout proprement ; dès qu'on rapproche une chaise sous `0,44 m`, le passage se ferme et A\* contourne immédiatement. Sur `3 570` cellules, reconstruction + A\* + lissage prennent au total moins de `0,4 ms` (bien en dessous du budget trame VR de `11,1 ms`), tout en réduisant un chemin brut de `33` cellules à `3` segments rectilignes naturels.
+- **Raison :** Entre deux chaises espacées de `0,70 m`, la dilatation `2 × 0,22 m = 0,44 m` laisse un couloir navigable exact de `0,26 m` que le pas `0,15 m` résout proprement ; dès qu'on rapproche une chaise sous `0,44 m`, le passage se ferme et A\* contourne immédiatement. Sur `3 570` cellules, reconstruction + A\* + lissage prennent au total moins de `0,4 ms` (bien en dessous du budget trame VR de `11,1 ms`), tout en réduisant un chemin brut de `30` cellules à `3` segments rectilignes naturels.
 
 ### Décision S2-2 : Architecture pilotée par fichiers `.cfg` zéro-STL et double backend `NKRHI` (`OpenGL` / `Software`)
 - **Problème :** Charger et sauvegarder la pièce et les $\ge 5$ meubles, tout en permettant de basculer entre deux backends `NKRHI` sans modifier une seule ligne de C++ et sans utiliser la STL (`std::vector`, `std::string`, `<fstream>` interdits là où Nkentseu fournit ses équivalents).
@@ -50,10 +50,38 @@
 - **Choix retenu :** **Option A pour l'instant**, avec un critère de bascule vers l'option B.
 - **Raison :** Avec les meubles actuels, le passage entre les deux chaises reste garanti (`0,61 m > 0,59 m`). Je ne change pas un code qui fonctionne avant d'avoir mesuré. En S4, je mesure le temps de reconstruction sur ma machine et je teste le passage en rapprochant les chaises : si un passage nécessaire à la tâche se ferme à cause des rotations, je passe à l'option B et je compare le temps de reconstruction avant et après.
 
+### Décision S3-2 : Ancrage spatial au monde du pupitre 3D (`35–38 mm`), pointage `AIM_POSE` et distinction sons 3D / sons d'interface
+- **Problème :** Informer clairement la personne servie (nouvel arrivant sans expérience VR) de la tâche et de l'étape active tout en plaçant des repères sonores utiles dans le hall, sans provoquer de fatigue oculaire ni de confusion auditive (chapitres 18 et 19).
+- **Option A :** Attacher un texte dense en coin de vue (ancré à la tête) et spatialiser indistinctement tous les sons, y compris le clic de confirmation des boutons du menu.
+- **Option B :** Poser un **pupitre 3D ancré au monde** à `~2,05 m` de l'entrée (`(+0,66 ; +1,22)`, dans la zone confortable `0,75..3,00 m`), limité à **moins de 55 caractères** de hauteur physique **`35` à `38 mm` ($\ge d / 57$)**, muni de deux grandes cibles de `39 × 9,5 cm` visées par `NK_XR_USAGE_AIM_POSE` avec vibration haptique courte au survol ; spatialiser en HRTF avec **occlusion à 3 rayons** la balise du guide et les stations, mais jouer le clic de bouton **sans spatialisation** (`positional = false`).
+- **Choix retenu :** **Option B (pupitre 3D ancré au monde + séparation stricte audio diégétique 3 rayons / UI non spatialisée)**.
+- **Raison :** Une interface attachée à la tête fuit sous le regard, et un panneau à moins de `0,50 m` crée un conflit vergence-accommodation. L'ancrage au monde à `2,05 m` subit naturellement l'occlusion des murs et la parallaxe binoculaire, tandis que les 3 rayons acoustiques évitent l'effet brutal « tout ou rien » derrière un pilier ou le comptoir.
+
 ---
 
-## Semaines 3 à 6 (aperçu des chantiers engagés et à consolider)
-- **Semaine 3 (S3 : 14 déc. – 20 déc. 2026) :** Affinage du comportement social du guide (seuils d'hystérésis attente `2,60 m` / reprise `1,80 m` déjà opérationnels) et premières passations pilotes du protocole `ANI-IA-5089`.
-- **Semaine 4 (S4 : 21 déc. – 27 déc. 2026) :** Comparaison croisée Machine 1 (Patrice) / Machine 2 (Armel) sur les deux backends et analyse fine de l'instanciation GPU (`NK_INSTANCING_GPU_1DRAW=1`).
-- **Semaine 5 (S5 : 28 déc. – 03 janv. 2027) :** Clôture des $\ge 6$ passations contre-balancées dans `docs/data/` et test d'installation par un pair externe à partir du seul `README.md`.
-- **Semaine 6 (S6 : 04 janv. – 10 janv. 2027) :** Essai par un nouvel arrivant réel (la personne servie), gel du code et dépôt de la vidéo de démonstration dans la Release GitHub `v1.0`.
+## Semaine 4 (S4 : 21 déc. – 27 déc. 2026)
+
+### Décision S4-1 : Activation de la collision `OBB` couplée au *splatting* localisé (`×8,38`) et police 3D vectorielle par barres
+- **Problème :** En mesurant le critère de bascule posé en `S3-1` et l'affichage du texte 3D du pupitre sur `OpenGL`, deux constats sont apparus : (1) le passage au test `OBB` exact en balayage naïf augmente le coût de reconstruction de `132,7 µs` à `160,5 µs` tout en libérant `36` cellules faussement bloquées autour des chaises tournées ; (2) une police matricielle 5×7 génère `~450` pavés-instances sur le pupitre, ce qui fait monter la trame stéréo `OpenGL` à `36,678 ms` à cause des mises à jour d'UBO par instance.
+- **Option A :** Renoncer à `OBB` et au texte 3D sur le pupitre pour préserver le temps d'image.
+- **Option B :** (1) Remplacer le balayage complet de la grille par un ***splatting* localisé** qui ne projette chaque `OBB` que sur sa sous-fenêtre d'indices `[cMin..cMax] × [lMin..lMax]` (avec interrupteurs temps réel `O` et `K` pour comparer à la soutenance) ; (2) remplacer les pavés-pixels 5×7 par une **police vectorielle 3D par barres continues** (`1` à `5` barres par caractère, `~140` barres au total).
+- **Choix retenu :** **Option B (*Splatting* localisé + `OBB` exact + police vectorielle 3D par barres)**.
+- **Raison :** Les mesures en `Release` confirment un double gain massif sans aucun compromis fonctionnel : la reconstruction `OBB` tombe de **`160,5 µs` à `19,2 µs` (accélération `×8,38`, identique au bit près avec `931` cases occupées)**, et le temps d'image stéréo `OpenGL` redescend de **`36,678 ms` à `16,832 ms` (`-54,1 %`, soit `-27,0 %` par rapport au profil `ForGame` brut à `23,045 ms`)**.
+
+---
+
+## Semaines 5 & 6 (S5 – S6 : préparation opérationnelle de la persistance, de l'étude et du paquet `v1.0`)
+
+### Décision S5-1 : Rechargement automatique de `assets/meubles_sauvegarde.cfg` et outillage standardisé des passations (`U` / `F6`)
+- **Problème :** Garantir qu'un réaménagement de la pièce persiste réellement d'une exécution à l'autre (Jalon S5) tout en évitant toute erreur de manipulation humaine entre l'Essai 1 (couloir ouvert à `0,70 m`) et l'Essai 2 (couloir refermé) lors des passations des $\ge 6$ participants `ANI-IA-5089`.
+- **Option A :** Exiger un rechargement manuel systématique après chaque lancement et déplacer `chaise_2` approximativement à la souris entre deux participants.
+- **Option B :** Recharger automatiquement `assets/meubles_sauvegarde.cfg` au démarrage dès qu'il est présent (`charger_sauvegarde_auto = 1`, avec remise à zéro propre via `Retour arrière`), ajouter le sélecteur d'identifiant anonymisé `P01..P06` (`U`) dirigeant l'export automatique vers `docs/data/passations_etude.csv`, et ajouter la bascule reproductible `F6` qui place `chaise_2` exactement à `x = -0,60 m` pour l'Essai 2.
+- **Choix retenu :** **Option B (persistance automatique + contrôle expérimental déterministe `U` / `F6`)**.
+- **Raison :** Assure la persistance transparente exigée au Jalon S5 et garantit que tous les participants `P01..P06` affrontent exactement la même géométrie de contournement A\* lors de leur second essai.
+
+### Décision S6-1 : Paquet livrable autonome allégé (`10,95 Mo` vs `206,07 Mo`) hors historique Git
+- **Problème :** Produire un paquet exécutable autonome contenant ses nuanceurs `.nksl` et ses fichiers `.cfg` sans inclure de ressources superflues ni jamais commiter de binaires dans Git.
+- **Option A :** Copier l'intégralité du dossier `Resources/NKRenderer/` dans l'archive `.zip` (`206,07 Mo`, dont `209 Mo` bruts de textures PBR de démonstration non utilisées par notre géométrie procédurale).
+- **Option B :** Automatiser l'assemblage dans `scripts/creer_paquet_livraison.py` (`--platform windows` / `--platform linux`) vers `dist/` (ignoré par `.gitignore`) en n'embarquant que l'exécutable `Release`, `assets/*.cfg`, `Resources/NKRenderer/Shaders/` et `LUT/`.
+- **Choix retenu :** **Option B (archive autonome filtrée de `10,95 Mo` attachée à la Release GitHub `v1.0`)**.
+- **Raison :** Réduit de **`94,7 %`** la taille du paquet téléchargeable par le correcteur et la personne servie, tout en garantissant zéro dépendance externe au lancement.
