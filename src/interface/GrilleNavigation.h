@@ -16,7 +16,15 @@ namespace vr47 {
 
     class GrilleNavigation {
         public:
-            void Configurer(nkentseu::float32 pasCelluleM, nkentseu::float32 rayonSecuriteM);
+            void Configurer(nkentseu::float32 pasCelluleM,
+                            nkentseu::float32 rayonSecuriteM,
+                            bool utiliserOBB = true,
+                            bool utiliserSplattingLocal = true);
+
+            void DefinirModeOBB(bool actif) { mUtiliserOBB = actif; }
+            bool ModeOBBActif() const { return mUtiliserOBB; }
+            void DefinirOptimSplatting(bool actif) { mOptimSplatting = actif; }
+            bool OptimSplattingActive() const { return mOptimSplatting; }
 
             // Reconstruit la grille d'occupation 2D à partir des murs, piliers et meubles du hall.
             // Mesure exactement le temps de reconstruction en microsecondes via NkChrono.
@@ -64,6 +72,8 @@ namespace vr47 {
 
             nkentseu::float32 mPasCellule = 0.15f;
             nkentseu::float32 mRayonSecurite = 0.22f;
+            bool mUtiliserOBB = true;
+            bool mOptimSplatting = true;
             nkentseu::float32 mMinX = -5.20f;
             nkentseu::float32 mMinZ = -3.80f;
             nkentseu::float32 mMaxX = 5.20f;

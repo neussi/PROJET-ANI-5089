@@ -20,6 +20,124 @@ namespace vr47 {
         constexpr float32 kPi = 3.14159265358979323846f;
         constexpr float32 kDeuxPi = 6.28318530717958647692f;
 
+        // Pose monde du pupitre spatial 3D (à ~2,05 m de l'entrée, entièrement dans le champ initial)
+        constexpr float32 kPanneauX = 0.66f;
+        constexpr float32 kPanneauZ = 1.22f;
+        constexpr float32 kPanneauYawRad = -0.30f;
+
+        // Police vectorielle par segments rectilignes (1 à 5 barres par caractère au lieu de 15 pixels) :
+        // garantit des lettres nettes de 36 mm (>= distance / 57) pour un coût GPU minimal.
+        struct BarreGlyphe {
+            float32 cx; // position X normalisée [-0.5 .. +0.5]
+            float32 cy; // position Y normalisée [-0.5 .. +0.5]
+            float32 wx; // largeur relative (1.0 = largeur lettre)
+            float32 hy; // hauteur relative (1.0 = hauteur lettre)
+        };
+
+        static int ObtenirBarresGlyphe(char c, BarreGlyphe out[6]) {
+            if (c >= 'a' && c <= 'z') {
+                c = static_cast<char>(c - 'a' + 'A');
+            }
+            constexpr float32 e = 0.18f; // épaisseur de trait
+            auto B = [](float32 cx, float32 cy, float32 wx, float32 hy) -> BarreGlyphe {
+                return {cx, cy, wx, hy};
+            };
+            // Barres standard d'un afficheur 7-segments net + barres centrales
+            const BarreGlyphe HAUT = B( 0.00f,  0.41f, 0.96f, e);
+            const BarreGlyphe MIL  = B( 0.00f,  0.00f, 0.90f, e);
+            const BarreGlyphe BAS  = B( 0.00f, -0.41f, 0.96f, e);
+            const BarreGlyphe GAU  = B(-0.39f,  0.00f, e, 0.98f);
+            const BarreGlyphe DRO  = B( 0.39f,  0.00f, e, 0.98f);
+            const BarreGlyphe GH   = B(-0.39f,  0.22f, e, 0.54f);
+            const BarreGlyphe GB   = B(-0.39f, -0.22f, e, 0.54f);
+            const BarreGlyphe DH   = B( 0.39f,  0.22f, e, 0.54f);
+            const BarreGlyphe DB   = B( 0.39f, -0.22f, e, 0.54f);
+            const BarreGlyphe VCTR = B( 0.00f,  0.00f, e, 0.98f);
+
+            switch (c) {
+                case 'A': out[0]=HAUT; out[1]=MIL; out[2]=GAU; out[3]=DRO; return 4;
+                case 'B': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GAU; out[4]=DRO; return 5;
+                case 'C': out[0]=HAUT; out[1]=BAS; out[2]=GAU; return 3;
+                case 'D': out[0]=HAUT; out[1]=BAS; out[2]=GAU; out[3]=DRO; return 4;
+                case 'E': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GAU; return 4;
+                case 'F': out[0]=HAUT; out[1]=MIL; out[2]=GAU; return 3;
+                case 'G': out[0]=HAUT; out[1]=BAS; out[2]=GAU; out[3]=DB; out[4]=B(0.18f,0.0f,0.56f,e); return 5;
+                case 'H': out[0]=MIL;  out[1]=GAU; out[2]=DRO; return 3;
+                case 'I': out[0]=HAUT; out[1]=BAS; out[2]=VCTR; return 3;
+                case 'J': out[0]=BAS;  out[1]=DRO; out[2]=GB; return 3;
+                case 'K': out[0]=GAU;  out[1]=MIL; out[2]=B(0.28f,0.24f,e,0.52f); out[3]=B(0.28f,-0.24f,e,0.52f); return 4;
+                case 'L': out[0]=GAU;  out[1]=BAS; return 2;
+                case 'M': out[0]=GAU;  out[1]=DRO; out[2]=HAUT; out[3]=B(0.0f,0.16f,e,0.62f); return 4;
+                case 'N': out[0]=GAU;  out[1]=DRO; out[2]=HAUT; return 3;
+                case 'O': case '0': out[0]=HAUT; out[1]=BAS; out[2]=GAU; out[3]=DRO; return 4;
+                case 'P': out[0]=HAUT; out[1]=MIL; out[2]=GAU; out[3]=DH; return 4;
+                case 'Q': out[0]=HAUT; out[1]=BAS; out[2]=GAU; out[3]=DRO; out[4]=B(0.24f,-0.34f,0.34f,e); return 5;
+                case 'R': out[0]=HAUT; out[1]=MIL; out[2]=GAU; out[3]=DH; out[4]=B(0.24f,-0.24f,e,0.52f); return 5;
+                case 'S': case '5': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GH; out[4]=DB; return 5;
+                case 'T': out[0]=HAUT; out[1]=VCTR; return 2;
+                case 'U': case 'V': out[0]=BAS; out[1]=GAU; out[2]=DRO; return 3;
+                case 'W': out[0]=BAS;  out[1]=GAU; out[2]=DRO; out[3]=B(0.0f,-0.16f,e,0.62f); return 4;
+                case 'X': out[0]=MIL;  out[1]=GAU; out[2]=DRO; return 3;
+                case 'Y': out[0]=GH;   out[1]=DH;  out[2]=MIL; out[3]=B(0.0f,-0.24f,e,0.52f); return 4;
+                case 'Z': case '2': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=DH; out[4]=GB; return 5;
+                case '1': out[0]=VCTR; out[1]=B(-0.14f,0.36f,0.42f,e); return 2;
+                case '3': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=DRO; return 4;
+                case '4': out[0]=GH;   out[1]=MIL; out[2]=DRO; return 3;
+                case '6': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GAU; out[4]=DB; return 5;
+                case '7': out[0]=HAUT; out[1]=DRO; return 2;
+                case '8': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GAU; out[4]=DRO; return 5;
+                case '9': out[0]=HAUT; out[1]=MIL; out[2]=BAS; out[3]=GH;  out[4]=DRO; return 5;
+                case '-': out[0]=MIL; return 1;
+                case ':': out[0]=B(0.0f,0.22f,e,e); out[1]=B(0.0f,-0.22f,e,e); return 2;
+                case '.': out[0]=B(0.0f,-0.38f,e,e); return 1;
+                case '/': out[0]=VCTR; return 1;
+                default: return 0;
+            }
+        }
+
+        static void AjouterTexteLocalLot(NkDrawCallInstanced &lot,
+                                         const NkMat4f &basePanneau,
+                                         const char *texte,
+                                         const NkVec3f &centreLocal,
+                                         float32 hauteurLettreM,
+                                         const NkVec3f &couleur,
+                                         bool alignerGauche = false) {
+            if (!texte || !*texte) {
+                return;
+            }
+            usize n = 0;
+            while (texte[n] != '\0') {
+                ++n;
+            }
+            const float32 largCar = hauteurLettreM * 0.66f;
+            const float32 avanceCar = hauteurLettreM * 0.86f;
+            const float32 largeurTotale = float32(n) * avanceCar - (avanceCar - largCar);
+            const float32 xDepart = alignerGauche
+                ? (centreLocal.x + largCar * 0.5f)
+                : (centreLocal.x - largeurTotale * 0.5f + largCar * 0.5f);
+
+            BarreGlyphe barres[6];
+            for (usize idx = 0; idx < n; ++idx) {
+                if (texte[idx] == ' ') {
+                    continue;
+                }
+                const int nb = ObtenirBarresGlyphe(texte[idx], barres);
+                const float32 xCentreCar = xDepart + float32(idx) * avanceCar;
+                for (int b = 0; b < nb; ++b) {
+                    const float32 cx = xCentreCar + barres[b].cx * largCar;
+                    const float32 cy = centreLocal.y + barres[b].cy * hauteurLettreM;
+                    const NkMat4f mat = basePanneau
+                                      * NkMat4f::Translate({cx, cy, centreLocal.z})
+                                      * NkMat4f::Scale({barres[b].wx * largCar,
+                                                        barres[b].hy * hauteurLettreM,
+                                                        0.005f});
+                    lot.transforms.PushBack(mat);
+                    lot.tints.PushBack(couleur);
+                    lot.aabb.Merge(NkAABB::Unit().Transformed(mat));
+                }
+            }
+        }
+
         static float32 NormaliserAnglePi(float32 a) {
             while (a > kPi)  a -= kDeuxPi;
             while (a < -kPi) a += kDeuxPi;
@@ -226,7 +344,11 @@ namespace vr47 {
                                     mEtat == EtatGuide::CHEMIN_BLOQUE);
 
         if (audio) {
-            audio->MettreAJourBaliseGuide(mPosition, mEtat == EtatGuide::EN_MARCHE || mEtat == EtatGuide::ATTENTE_VISITEUR);
+            const NkVec3f posAud = {posVisiteurMonde.x, hall.Cotes().hauteurYeux, posVisiteurMonde.z};
+            audio->MettreAJourBaliseGuide(mPosition,
+                                          mEtat == EtatGuide::EN_MARCHE || mEtat == EtatGuide::ATTENTE_VISITEUR,
+                                          &hall,
+                                          &posAud);
         }
 
         if (!visiteEnCours) {
@@ -267,7 +389,7 @@ namespace vr47 {
                     }
                     if (!mEssaiDejaExporte) {
                         mEssaiDejaExporte = true;
-                        ExporterLigneEssaiCSV("docs/data/passations_essais_dev.csv", "DEV_AUTO", nomModeLocomotion);
+                        ExporterLigneEssaiCSV(mCheminCsvActif.CStr(), mIdParticipant.CStr(), nomModeLocomotion);
                     }
                     logger.Infof("[VR47/Guide] Parcours termine en %.2f s | distGuide=%.2f m | distVisiteur=%.2f m | attentes=%u\n",
                                  mTempsTotalSec, mDistanceGuideM, mDistanceVisiteurM, mNbAttentesGuide);
@@ -367,9 +489,83 @@ namespace vr47 {
         return "INCONNU";
     }
 
+    void GuideVirtuel::DefinirParticipantEtude(const char *idParticipant, const char *cheminCsv) {
+        if (idParticipant && *idParticipant) {
+            mIdParticipant = idParticipant;
+        }
+        if (cheminCsv && *cheminCsv) {
+            mCheminCsvActif = cheminCsv;
+        } else if (mIdParticipant != "DEV_AUTO") {
+            mCheminCsvActif = "docs/data/passations_etude.csv";
+        } else {
+            mCheminCsvActif = "docs/data/passations_essais_dev.csv";
+        }
+    }
+
+    void GuideVirtuel::CyclerParticipantEtude() {
+        static const char *kCodes[7] = {"DEV_AUTO", "P01", "P02", "P03", "P04", "P05", "P06"};
+        mIndiceParticipant = (mIndiceParticipant + 1) % 7;
+        DefinirParticipantEtude(kCodes[mIndiceParticipant], nullptr);
+    }
+
+    int32 GuideVirtuel::MettreAJourSurvolPanneau3D(const NkVec3f &origRayon,
+                                                   const NkVec3f &dirRayon,
+                                                   bool &changementBoutonOut) {
+        const int32 ancien = mBoutonPanneauSurvole;
+        mBoutonPanneauSurvole = -1;
+        mImpactPanneauValide = false;
+        changementBoutonOut = false;
+
+        // Transformation inverse vers le repère local du panneau spatial 3D
+        const float32 dx = origRayon.x - kPanneauX;
+        const float32 dy = origRayon.y;
+        const float32 dz = origRayon.z - kPanneauZ;
+        const float32 c = NkCos(kPanneauYawRad);
+        const float32 s = NkSin(kPanneauYawRad);
+
+        // basePanneau = Translate(kPanneauX, 0, kPanneauZ) * RotationY(kPanneauYawRad)
+        // En Nkentseu RotationY(theta) envoie +X sur (cos, 0, -sin) et +Z sur (sin, 0, cos)
+        const NkVec3f oLoc = { dx * c - dz * s, dy,  dx * s + dz * c};
+        const NkVec3f dLoc = { dirRayon.x * c - dirRayon.z * s,
+                               dirRayon.y,
+                               dirRayon.x * s + dirRayon.z * c };
+
+        // Intersection avec la face avant du panneau (zLocal = +0.025 m, rayon venant de devant dLoc.z < 0)
+        if (dLoc.z >= -1e-4f) {
+            return -1;
+        }
+        const float32 t = (0.025f - oLoc.z) / dLoc.z;
+        if (t < 0.25f || t > 5.00f) {
+            return -1;
+        }
+        const NkVec3f pLoc = oLoc + dLoc * t;
+
+        // Cadre complet du pupitre : x in [-0.48, +0.48], y in [0.98, 1.72]
+        if (pLoc.x < -0.48f || pLoc.x > 0.48f || pLoc.y < 0.98f || pLoc.y > 1.72f) {
+            return -1;
+        }
+        mImpactPanneauValide = true;
+        mPointImpactPanneauLocal = {pLoc.x, pLoc.y, 0.034f};
+
+        // Deux grandes cibles ergonomiques en bas du panneau (hauteur 10 cm, largeur 40 cm chacune)
+        if (pLoc.y >= 1.01f && pLoc.y <= 1.12f) {
+            if (pLoc.x >= -0.43f && pLoc.x <= -0.03f) {
+                mBoutonPanneauSurvole = 0; // LANCER / RELANCER
+            } else if (pLoc.x >= 0.03f && pLoc.x <= 0.43f) {
+                mBoutonPanneauSurvole = 1; // BASCULER MODE LOCOMOTION
+            }
+        }
+
+        if (mBoutonPanneauSurvole >= 0 && mBoutonPanneauSurvole != ancien) {
+            changementBoutonOut = true;
+        }
+        return mBoutonPanneauSurvole;
+    }
+
     void GuideVirtuel::SoumettreGuideEtTraces3D(NkRender3D *r3d,
                                                 NkMeshSystem *meshes,
-                                                float32 tempsAnim) const {
+                                                float32 tempsAnim,
+                                                bool modeTeleportActif) const {
         if (!r3d || !meshes) {
             return;
         }
@@ -439,28 +635,96 @@ namespace vr47 {
         balise.castShadow = false;
         r3d->Submit(balise);
 
-        // 3) Panneau spatial 3D d'accueil et de progression dans le hall (à droite du départ)
-        const NkMat4f basePanneau = NkMat4f::Translate({1.35f, 0.f, 1.30f}) *
-                                    NkMat4f::RotationY(NkAngle::FromRad(-0.48f));
-        // Pieds et cadre du pupitre d'information spatial
-        SoumettreBoiteGuide(r3d, cube, basePanneau, {-0.42f, 0.78f, 0.f}, {0.05f, 1.56f, 0.05f}, {0.24f, 0.26f, 0.30f});
-        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.42f, 0.78f, 0.f}, {0.05f, 1.56f, 0.05f}, {0.24f, 0.26f, 0.30f});
-        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.00f, 1.36f, 0.f}, {0.94f, 0.62f, 0.04f}, {0.12f, 0.15f, 0.20f}, 0.40f);
-        // Bandeau titre supérieur (couleur d'état du guide)
-        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.00f, 1.58f, 0.025f}, {0.84f, 0.09f, 0.02f}, coulEtat, 0.25f, false);
+        // 3) Panneau spatial 3D d'accueil et de progression dans le hall (ancré au monde, zone confortable ~1,85 m)
+        //    Respect strict des règles du chapitre 18 :
+        //    - Hauteur de lettre >= distance / 57 = 34 mm (38 mm pour le titre) ;
+        //    - Moins de 100 caractères affichés au total (~66 caractères) ;
+        //    - Cibles de boutons larges (40 x 10 cm) visées par AIM_POSE avec curseur 3D et retour haptique.
+        const NkMat4f basePanneau = NkMat4f::Translate({kPanneauX, 0.f, kPanneauZ}) *
+                                    NkMat4f::RotationY(NkAngle::FromRad(kPanneauYawRad));
+        // Pieds et cadre sombre à fort contraste du pupitre d'information spatial
+        SoumettreBoiteGuide(r3d, cube, basePanneau, {-0.43f, 0.84f, -0.01f}, {0.05f, 1.68f, 0.05f}, {0.24f, 0.26f, 0.30f});
+        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.43f, 0.84f, -0.01f}, {0.05f, 1.68f, 0.05f}, {0.24f, 0.26f, 0.30f});
+        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.00f, 1.35f,  0.00f}, {0.96f, 0.76f, 0.036f}, {0.16f, 0.46f, 0.58f}, 0.35f);
+        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.00f, 1.35f,  0.006f}, {0.91f, 0.71f, 0.030f}, {0.07f, 0.09f, 0.14f}, 0.42f);
+        // Bandeau titre supérieur
+        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.00f, 1.64f, 0.023f}, {0.86f, 0.085f, 0.012f}, {0.12f, 0.22f, 0.32f}, 0.30f, false);
 
-        // Trois barres d'étapes lisibles dans l'espace 3D (1: Guichet, 2: Tableau, 3: Point d'eau)
+        // Trois lignes d'étapes dans l'espace 3D (1: Guichet, 2: Tableau, 3: Point d'eau)
+        static const char *kTextesEtapes[3] = {
+            "1 GUICHET",
+            "2 TABLEAU",
+            "3 EAU"
+        };
+        NkDrawCallInstanced lotTexte;
+        lotTexte.mesh = cube;
+        lotTexte.aabb = NkAABB::Empty();
+
+        AjouterTexteLocalLot(lotTexte, basePanneau, "HALL VR-47", {0.00f, 1.64f, 0.032f}, 0.038f, coulEtat, false);
+
+        const char *consigne = "VISEZ LANCER";
+        if (mEtat == EtatGuide::EN_MARCHE)             consigne = "SUIVEZ GUIDE";
+        else if (mEtat == EtatGuide::ATTENTE_VISITEUR) consigne = "AVANCEZ";
+        else if (mEtat == EtatGuide::PAUSE_ETAPE)      consigne = "ETAPE OK";
+        else if (mEtat == EtatGuide::CHEMIN_BLOQUE)    consigne = "BLOQUE";
+        else if (mEtat == EtatGuide::TERMINE)          consigne = "FIN VISITE";
+        AjouterTexteLocalLot(lotTexte, basePanneau, consigne, {0.00f, 1.535f, 0.032f}, 0.035f, {0.95f, 0.96f, 0.98f}, false);
+
         for (int32 e = 1; e <= 3; ++e) {
-            const float32 yLigne = 1.43f - float32(e - 1) * 0.14f;
-            NkVec3f coulLigne = {0.30f, 0.34f, 0.40f}; // à venir
+            const float32 yLigne = 1.43f - float32(e - 1) * 0.105f;
+            NkVec3f coulPastille = {0.28f, 0.34f, 0.42f};
+            NkVec3f coulFond = {0.13f, 0.17f, 0.24f};
+            NkVec3f coulTxt = {0.72f, 0.78f, 0.86f};
             if (mEtat == EtatGuide::TERMINE || e < mEtapeCourante) {
-                coulLigne = {0.18f, 0.84f, 0.42f}; // validée
+                coulPastille = {0.18f, 0.88f, 0.44f};
+                coulFond = {0.10f, 0.28f, 0.18f};
+                coulTxt = {0.88f, 1.00f, 0.92f};
             } else if (e == mEtapeCourante && mEtat != EtatGuide::ATTENTE_DEPART) {
-                coulLigne = {0.98f, 0.78f, 0.18f}; // étape active
+                coulPastille = {0.98f, 0.78f, 0.18f};
+                coulFond = {0.30f, 0.24f, 0.09f};
+                coulTxt = {1.00f, 0.95f, 0.76f};
             }
-            // Pastille numéro + barre de progression
-            SoumettreBoiteGuide(r3d, cube, basePanneau, {-0.34f, yLigne, 0.028f}, {0.09f, 0.09f, 0.02f}, coulLigne, 0.25f, false);
-            SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.06f, yLigne, 0.026f}, {0.64f, 0.07f, 0.018f}, coulLigne * 0.85f, 0.30f, false);
+            SoumettreBoiteGuide(r3d, cube, basePanneau, {-0.38f, yLigne, 0.024f}, {0.065f, 0.065f, 0.014f}, coulPastille, 0.25f, false);
+            SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.04f, yLigne, 0.022f}, {0.74f, 0.078f, 0.010f}, coulFond, 0.35f, false);
+            AjouterTexteLocalLot(lotTexte, basePanneau, kTextesEtapes[e - 1], {-0.29f, yLigne, 0.031f}, 0.034f, coulTxt, true);
+        }
+
+        // Deux grands boutons interactifs 3D (40 cm x 10 cm) au bas du panneau
+        const bool survolLancer = (mBoutonPanneauSurvole == 0);
+        const bool survolMode   = (mBoutonPanneauSurvole == 1);
+        const NkVec3f coulBtn0 = survolLancer ? NkVec3f{0.24f, 0.92f, 0.68f} : NkVec3f{0.16f, 0.44f, 0.54f};
+        const NkVec3f coulBtn1 = survolMode   ? NkVec3f{0.24f, 0.92f, 0.68f} : NkVec3f{0.20f, 0.36f, 0.52f};
+        const NkVec3f txtBtn0  = survolLancer ? NkVec3f{0.05f, 0.10f, 0.12f} : NkVec3f{0.94f, 0.97f, 1.00f};
+        const NkVec3f txtBtn1  = survolMode   ? NkVec3f{0.05f, 0.10f, 0.12f} : NkVec3f{0.94f, 0.97f, 1.00f};
+
+        SoumettreBoiteGuide(r3d, cube, basePanneau, {-0.23f, 1.065f, 0.024f}, {0.39f, 0.095f, 0.014f}, coulBtn0, 0.30f, false);
+        SoumettreBoiteGuide(r3d, cube, basePanneau, { 0.23f, 1.065f, 0.024f}, {0.39f, 0.095f, 0.014f}, coulBtn1, 0.30f, false);
+
+        const char *lblBtn0 = (mEtat == EtatGuide::ATTENTE_DEPART) ? "LANCER" : "DEPART";
+        const char *lblBtn1 = modeTeleportActif ? "SAUT" : "CONTINU";
+        AjouterTexteLocalLot(lotTexte, basePanneau, lblBtn0, {-0.23f, 1.065f, 0.033f}, 0.035f, txtBtn0, false);
+        AjouterTexteLocalLot(lotTexte, basePanneau, lblBtn1, { 0.23f, 1.065f, 0.033f}, 0.035f, txtBtn1, false);
+
+        if (!lotTexte.transforms.Empty()) {
+            r3d->SubmitInstanced(lotTexte);
+        }
+
+        // Curseur lumineux d'impact AIM_POSE sur la surface du panneau spatial
+        if (mImpactPanneauValide) {
+            const NkVec4f pImpact = basePanneau * NkVec4f(mPointImpactPanneauLocal.x,
+                                                          mPointImpactPanneauLocal.y,
+                                                          mPointImpactPanneauLocal.z, 1.f);
+            NkDrawCall3D curseur;
+            curseur.mesh = sphere;
+            curseur.transform = NkMat4f::Translate({pImpact.x, pImpact.y, pImpact.z}) *
+                                NkMat4f::Scale({0.028f, 0.028f, 0.016f});
+            curseur.aabb = {{pImpact.x - 0.03f, pImpact.y - 0.03f, pImpact.z - 0.03f},
+                            {pImpact.x + 0.03f, pImpact.y + 0.03f, pImpact.z + 0.03f}};
+            curseur.tint = (mBoutonPanneauSurvole >= 0) ? NkVec3f{1.00f, 0.92f, 0.22f} : NkVec3f{0.35f, 0.92f, 1.00f};
+            curseur.roughness = 0.20f;
+            curseur.metallic = 0.0f;
+            curseur.castShadow = false;
+            r3d->Submit(curseur);
         }
     }
 

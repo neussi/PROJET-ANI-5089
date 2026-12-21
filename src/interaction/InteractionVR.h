@@ -57,9 +57,18 @@ namespace vr47 {
                                   nkentseu::float32 dtSec,
                                   bool toucheTeleportFront,
                                   nkentseu::float32 rotationMeubleDeg,
+                                  bool bloquerSelectPourUI,
                                   HallPiece &hall,
                                   nkentseu::xr::NkXrView outViews[nkentseu::xr::NK_XR_EYE_COUNT],
                                   bool &outHaveViews);
+
+            // Accès au rayon de visée AIM_POSE et au front d'action Select pour le panneau spatial 3D
+            nkentseu::math::NkVec3f OrigineRayonMonde() const { return mOrigineRayon; }
+            nkentseu::math::NkVec3f DirectionRayonMonde() const { return mDirRayon; }
+            bool FrontMontantSelect() const { return mFrontMontantSelect; }
+            void DeclencherVibrationCourte(nkentseu::xr::NkXrSession *session,
+                                           nkentseu::float32 amplitude = 0.30f,
+                                           nkentseu::float32 dureeSec = 0.04f) const;
 
             // Caméra 3D propre à chaque œil (FOV asymétrique + décalage monde sans jamais réécrire la pose XR)
             nkentseu::renderer::NkCamera3D ConstruireCameraOeil(const nkentseu::xr::NkXrView &vueOeil) const;
@@ -108,6 +117,7 @@ namespace vr47 {
 
             // Rayon main / visée en coordonnées monde
             bool mMainValide = false;
+            bool mFrontMontantSelect = false;
             nkentseu::math::NkVec3f mPosMainMonde = {0.f, 1.4f, 2.8f};
             nkentseu::math::NkQuatf mOriMainMonde = nkentseu::math::NkQuatf::Identity();
             nkentseu::math::NkVec3f mOrigineRayon = {0.f, 1.5f, 3.0f};

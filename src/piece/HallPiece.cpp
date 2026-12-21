@@ -100,6 +100,9 @@ namespace vr47 {
             else if (ChaineEgale(cle, "instancing_meubles")) outCfg.instancingMeubles = (LireEntier(val, 1) != 0);
             else if (ChaineEgale(cle, "pas_grille_m")) outCfg.pasGrilleM = NkClamp(LireFlottant(val, 0.15f), 0.08f, 0.50f);
             else if (ChaineEgale(cle, "rayon_securite_m")) outCfg.rayonSecuriteM = NkClamp(LireFlottant(val, 0.22f), 0.10f, 0.50f);
+            else if (ChaineEgale(cle, "collision_grille_obb")) outCfg.collisionGrilleOBB = (LireEntier(val, 1) != 0);
+            else if (ChaineEgale(cle, "optim_splatting_grille")) outCfg.optimSplattingGrille = (LireEntier(val, 1) != 0);
+            else if (ChaineEgale(cle, "charger_sauvegarde_auto")) outCfg.chargerSauvegardeAuto = (LireEntier(val, 1) != 0);
         }
         return true;
     }
@@ -318,6 +321,48 @@ namespace vr47 {
             }
         }
         return true;
+    }
+
+    bool HallPiece::AppliquerPerturbationProtocole(bool fermerPassageChaises) {
+        for (usize i = 0; i < mMeubles.Size(); ++i) {
+            if (ChaineEgale(mMeubles[i].id, "chaise_2")) {
+                const float32 cibleX = fermerPassageChaises ? -0.60f : -0.25f;
+                const float32 cibleZ = (i < mMeublesInitiaux.Size()) ? mMeublesInitiaux[i].posZ : -0.35f;
+                return DeplacerMeuble(static_cast<int32>(i), cibleX, cibleZ, 0.f);
+            }
+        }
+        return false;
+    }
+
+    bool HallPiece::SegmentCoupeObstacleAcoustique(const NkVec3f &a, const NkVec3f &b) const {
+        const NkVec3f dir = b - a;
+        const float32 dist = dir.Len();
+        if (dist <= 1e-4f) {
+            return false;
+        }
+        const NkVec3f dirNorm = dir * (1.0f / dist);
+        float32 tHit = 0.f;
+
+        const float32 ps = mCotes.pilierSection * 0.5f;
+        const NkAABB p1{{mCotes.pilier1X - ps, 0.f, mCotes.pilier1Z - ps},
+                        {mCotes.pilier1X + ps, mCotes.hauteurY, mCotes.pilier1Z + ps}};
+        const NkAABB p2{{mCotes.pilier2X - ps, 0.f, mCotes.pilier2Z - ps},
+                        {mCotes.pilier2X + ps, mCotes.hauteurY, mCotes.pilier2Z + ps}};
+        if (RayonContreAABB(a, dirNorm, p1, dist, tHit) ||
+            RayonContreAABB(a, dirNorm, p2, dist, tHit)) {
+            return true;
+        }
+
+        for (usize i = 0; i < mMeubles.Size(); ++i) {
+            // Seuls les meubles hauts (>= 1,00 m : guichet, tableau, fontaine) occultent significativement la voix/balise
+            if (mMeubles[i].taille.y < 1.00f) {
+                continue;
+            }
+            if (RayonContreAABB(a, dirNorm, mMeubles[i].CalculerAABBMonde(), dist, tHit)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void HallPiece::SoumettreGeometrie(NkRender3D *r3d, NkMeshSystem *meshes,

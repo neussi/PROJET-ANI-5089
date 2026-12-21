@@ -4,6 +4,7 @@ build/
 Bin/
 bin/
 out/
+dist/
 logs/
 Resources
 Resources/
@@ -11,6 +12,7 @@ Resources/
 pyrightconfig.json
 assets/meubles_sauvegarde.cfg
 docs/data/passations_essais_dev.csv
+*.zip
 *.o
 *.obj
 *.a

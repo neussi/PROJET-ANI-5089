@@ -153,7 +153,41 @@ namespace {
         hall.ObtenirCibleEtape(3, cible3, nom3);
         const NkVec3f depGuide = {hall.Cotes().departGuideX, 0.f, hall.Cotes().departGuideZ};
 
-        // 1) 50 reconstructions + 50 recherches A* (passage fin entre les 2 chaises écartées de 0,70 m)
+        // 1) Banc comparatif S4 (50 reconstructions par variante : Avant/Apres Splatting et AABB vs OBB)
+        const bool obbInit = grille.ModeOBBActif();
+        const bool splatInit = grille.OptimSplattingActive();
+        const float32 pasInit = grille.PasCelluleM();
+        const float32 margeInit = grille.RayonSecuriteM();
+
+        auto mesurerReconstruction50 = [&](float32 pasM, bool obb, bool splat,
+                                           float64 &moyUsOut, float64 &maxUsOut, int32 &occOut) {
+            grille.Configurer(pasM, margeInit, obb, splat);
+            moyUsOut = 0.0;
+            maxUsOut = 0.0;
+            for (int32 it = 0; it < 50; ++it) {
+                grille.ReconstruireDepuisPiece(hall);
+                moyUsOut += grille.DernierTempsGrilleUs();
+                if (grille.DernierTempsGrilleUs() > maxUsOut) {
+                    maxUsOut = grille.DernierTempsGrilleUs();
+                }
+            }
+            moyUsOut /= 50.0;
+            occOut = grille.NbCellulesOccupees();
+        };
+
+        float64 moyNaifAabb = 0.0, maxNaifAabb = 0.0; int32 occNaifAabb = 0;
+        float64 moyNaifObb  = 0.0, maxNaifObb  = 0.0; int32 occNaifObb  = 0;
+        float64 moySplatObb = 0.0, maxSplatObb = 0.0; int32 occSplatObb = 0;
+        float64 moyFin10cm  = 0.0, maxFin10cm  = 0.0; int32 occFin10cm  = 0;
+
+        mesurerReconstruction50(0.15f, false, false, moyNaifAabb, maxNaifAabb, occNaifAabb);
+        mesurerReconstruction50(0.15f, true,  false, moyNaifObb,  maxNaifObb,  occNaifObb);
+        mesurerReconstruction50(0.15f, true,  true,  moySplatObb, maxSplatObb, occSplatObb);
+        mesurerReconstruction50(0.10f, true,  true,  moyFin10cm,  maxFin10cm,  occFin10cm);
+
+        // Rétablissement de la configuration active (0,15 m, OBB + Splatting) pour mesurer A*
+        grille.Configurer(pasInit, margeInit, obbInit, splatInit);
+
         float64 sommeGrilleUs = 0.0, maxGrilleUs = 0.0;
         float64 sommeAStarOuvertUs = 0.0, maxAStarOuvertUs = 0.0;
         uint32 brutsOuvert = 0, lissesOuvert = 0;
@@ -172,6 +206,16 @@ namespace {
             brutsOuvert = grille.DernierNbNoeudsBruts();
             lissesOuvert = grille.DernierNbNoeudsLisses();
         }
+
+        logger.Infof("[VR47/BENCH_S4_GRILLE] 0.15m Naif+AABB : %.1f us (max %.1f us, occ=%d) | "
+                     "0.15m Naif+OBB : %.1f us (max %.1f us, occ=%d) | "
+                     "0.15m Splat+OBB : %.1f us (max %.1f us, occ=%d, gain x%.2f) | "
+                     "0.10m (104x76=7904) Splat+OBB : %.1f us (max %.1f us, occ=%d)\n",
+                     moyNaifAabb, maxNaifAabb, occNaifAabb,
+                     moyNaifObb, maxNaifObb, occNaifObb,
+                     moySplatObb, maxSplatObb, occSplatObb,
+                     (moySplatObb > 0.1) ? (moyNaifObb / moySplatObb) : 1.0,
+                     moyFin10cm, maxFin10cm, occFin10cm);
 
         // Mesure des étapes 2 et 3
         grille.CalculerCheminAStar(cible1, cible2, cheminTest);
@@ -204,10 +248,14 @@ namespace {
             lissesContourne = grille.DernierNbNoeudsLisses();
         }
 
-        // Test sauvegarde + rechargement fichier meubles
-        const bool sauvOk = hall.SauvegarderArrangement("assets/meubles_sauvegarde.cfg");
+        // Test sauvegarde + rechargement fichier meubles (sans polluer une éventuelle sauvegarde utilisateur)
+        const bool existaitAvant = NkFile::Exists("assets/meubles_sauvegarde.cfg");
+        const char *cheminBancSauv = "assets/meubles_bench_tmp.cfg";
+        const bool sauvOk = hall.SauvegarderArrangement(cheminBancSauv);
         hall.ReinitialiserArrangementInitial();
-        const bool rechOk = hall.RechargerArrangement("assets/meubles_sauvegarde.cfg");
+        const bool rechOk = hall.RechargerArrangement(cheminBancSauv);
+        std::remove(cheminBancSauv);
+        (void)existaitAvant;
         hall.ReinitialiserArrangementInitial();
         guide.NotifierModificationPiece(hall, grille);
 
@@ -259,6 +307,15 @@ int nkmain(const NkEntryState & /*state*/) {
     if (const char *envInst = std::getenv("VR47_INSTANCING")) {
         if (*envInst) cfgMoteur.instancingMeubles = (std::atoi(envInst) != 0);
     }
+    if (const char *envObb = std::getenv("VR47_OBB")) {
+        if (*envObb) cfgMoteur.collisionGrilleOBB = (std::atoi(envObb) != 0);
+    }
+    if (const char *envSplat = std::getenv("VR47_SPLATTING")) {
+        if (*envSplat) cfgMoteur.optimSplattingGrille = (std::atoi(envSplat) != 0);
+    }
+    if (const char *envPas = std::getenv("VR47_PAS_GRILLE")) {
+        if (*envPas) cfgMoteur.pasGrilleM = NkClamp(static_cast<float32>(std::atof(envPas)), 0.08f, 0.50f);
+    }
 
     const uint64 shotFrame = LireEnvU64("VR47_SHOT", 0);
     const char *shotPrefix = std::getenv("VR47_SHOT_PREFIX");
@@ -274,9 +331,15 @@ int nkmain(const NkEntryState & /*state*/) {
         logger.Error("[VR47] Echec critique du chargement de assets/piece.cfg ou assets/meubles.cfg");
         return 1;
     }
-    logger.Infof("[VR47] Hall charge : %.2f x %.2f x %.2f m | %u meubles charges depuis fichier\n",
+    // Jalon S5 : rechargement automatique au lancement si un arrangement sauvegardé existe (hors banc déterministe)
+    bool sauvegardeAutoChargee = false;
+    if (cfgMoteur.chargerSauvegardeAuto && benchScenario == 0 && NkFile::Exists("assets/meubles_sauvegarde.cfg")) {
+        sauvegardeAutoChargee = hall.RechargerArrangement("assets/meubles_sauvegarde.cfg");
+    }
+    logger.Infof("[VR47] Hall charge : %.2f x %.2f x %.2f m | %u meubles charges (%s)\n",
                  hall.Cotes().longueurX, hall.Cotes().largeurZ, hall.Cotes().hauteurY,
-                 uint32(hall.Meubles().Size()));
+                 uint32(hall.Meubles().Size()),
+                 sauvegardeAutoChargee ? "arrangement sauvegarde restaure" : "catalogue initial");
 
     // 2) Ouverture de la fenêtre principale
     NkWindowConfig winCfg;
@@ -439,13 +502,21 @@ int nkmain(const NkEntryState & /*state*/) {
     interaction.Initialiser(xrSession, cfgMoteur, hall.Cotes());
 
     vr47::GrilleNavigation grille;
-    grille.Configurer(cfgMoteur.pasGrilleM, cfgMoteur.rayonSecuriteM);
+    grille.Configurer(cfgMoteur.pasGrilleM,
+                      cfgMoteur.rayonSecuriteM,
+                      cfgMoteur.collisionGrilleOBB,
+                      cfgMoteur.optimSplattingGrille);
 
     vr47::AudioSpatial audio;
     audio.Initialiser();
 
     logger.Info("[VR47/Init] Initialisation GuideVirtuel + GrilleNavigation...");
     vr47::GuideVirtuel guide;
+    if (const char *envParticipant = std::getenv("VR47_PARTICIPANT")) {
+        if (*envParticipant) {
+            guide.DefinirParticipantEtude(envParticipant);
+        }
+    }
     guide.Initialiser(hall, grille);
     logger.Infof("[VR47/Init] Grille=%dx%d (%.1f us), A* initial=%.1f us (%u->%u noeuds)\n",
                  grille.NbColonnes(), grille.NbLignes(),
@@ -473,8 +544,9 @@ int nkmain(const NkEntryState & /*state*/) {
     bool sourisCapturee = (benchScenario == 0 && shotFrame == 0);
 
     bool frontTeleport = false;
+    bool perturbationChaisesActive = false;
     float32 cumulRotationMeubleDeg = 0.f;
-    NkString messageAction = "Pret : G = lancer le guide | Clic gauche = saisir meuble / teleporter";
+    NkString messageAction = "Pret : visez LANCER sur le pupitre 3D (ou G) | ClicG = saisir meuble / teleporter";
     float32 timerMessageSec = 6.0f;
 
     NkEventSystem &events = NkEvents();
@@ -581,6 +653,38 @@ int nkmain(const NkEntryState & /*state*/) {
                                     ? "Soumission meubles : INSTANCIEE (SubmitInstanced)"
                                     : "Soumission meubles : INDIVIDUELLE (Submit)";
                 timerMessageSec = 3.5f;
+                break;
+            case NkKey::NK_O:
+                grille.DefinirModeOBB(!grille.ModeOBBActif());
+                guide.NotifierModificationPiece(hall, grille);
+                messageAction = grille.ModeOBBActif()
+                                    ? "Grille 2D : collision OBB exacte des meubles tournes ACTIVE"
+                                    : "Grille 2D : collision AABB alignee sur les axes ACTIVE";
+                timerMessageSec = 3.5f;
+                break;
+            case NkKey::NK_K:
+                grille.DefinirOptimSplatting(!grille.OptimSplattingActive());
+                guide.NotifierModificationPiece(hall, grille);
+                messageAction = grille.OptimSplattingActive()
+                                    ? "Optimisation S4 grille : SPLATTING LOCALISE ACTIF"
+                                    : "Optimisation S4 grille : BALAYAGE NAIF COMPLET (reference)";
+                timerMessageSec = 3.5f;
+                break;
+            case NkKey::NK_U:
+                guide.CyclerParticipantEtude();
+                messageAction = NkString("Participant etude ANI-IA-5089 : ") + guide.IdParticipantCourant() +
+                                " -> " + guide.CheminCsvCourant();
+                timerMessageSec = 4.0f;
+                break;
+            case NkKey::NK_F6:
+                perturbationChaisesActive = !perturbationChaisesActive;
+                if (hall.AppliquerPerturbationProtocole(perturbationChaisesActive)) {
+                    guide.NotifierModificationPiece(hall, grille);
+                    messageAction = perturbationChaisesActive
+                                        ? "Protocole Essai 2 : passage chaises referme -> contournement A*"
+                                        : "Protocole Essai 1 : passage chaises 0.70 m reouvert";
+                }
+                timerMessageSec = 3.8f;
                 break;
             case NkKey::NK_F5:
                 if (hall.SauvegarderArrangement("assets/meubles_sauvegarde.cfg")) {
@@ -728,12 +832,37 @@ int nkmain(const NkEntryState & /*state*/) {
         nkxr::NkXrView views[nkxr::NK_XR_EYE_COUNT];
         bool haveViews = false;
 
+        const bool bloquerSelectPourPanneau = (guide.BoutonPanneauSurvole() >= 0);
         const bool meubleABouge = interaction.MettreAJourTrame(
             xrSession, frameState, stageSpace, dtSec,
             frontTeleport, cumulRotationMeubleDeg,
+            bloquerSelectPourPanneau,
             hall, views, haveViews);
         frontTeleport = false;
         cumulRotationMeubleDeg = 0.f;
+
+        // Pointage AIM_POSE sur les boutons du panneau spatial 3D (haptique courte + clic non spatialisé)
+        bool survolBoutonChange = false;
+        const int32 btnPanneau = guide.MettreAJourSurvolPanneau3D(
+            interaction.OrigineRayonMonde(),
+            interaction.DirectionRayonMonde(),
+            survolBoutonChange);
+        if (survolBoutonChange) {
+            interaction.DeclencherVibrationCourte(xrSession, 0.30f, 0.04f);
+        }
+        if (btnPanneau >= 0 && interaction.FrontMontantSelect() && interaction.IndexMeubleSaisi() < 0) {
+            audio.JouerClicInterfaceNonSpatialise(0.45f);
+            interaction.DeclencherVibrationCourte(xrSession, 0.50f, 0.05f);
+            if (btnPanneau == 0) {
+                guide.DemarrerVisiteGuidee(hall, grille, &audio, interaction.PositionMondeVisiteur());
+                messageAction = "Panneau 3D : visite guidee lancee !";
+                timerMessageSec = 3.5f;
+            } else if (btnPanneau == 1) {
+                interaction.BasculerModeDeplacement();
+                messageAction = NkString("Panneau 3D : ") + interaction.NomModeDeplacement();
+                timerMessageSec = 3.5f;
+            }
+        }
 
         if (meubleABouge) {
             guide.NotifierModificationPiece(hall, grille);
@@ -822,7 +951,9 @@ int nkmain(const NkEntryState & /*state*/) {
                                                      guide.IndexNoeudChemin(),
                                                      afficherGrilleDebug);
 
-                    guide.SoumettreGuideEtTraces3D(r3d, meshes, tempsAnimation);
+                    guide.SoumettreGuideEtTraces3D(
+                        r3d, meshes, tempsAnimation,
+                        interaction.ObtenirModeDeplacement() == vr47::ModeDeplacement::TELEPORTATION);
                     interaction.SoumettreRepereInteraction3D(r3d, meshes);
 
                     if (e == 0u) {
@@ -895,15 +1026,18 @@ int nkmain(const NkEntryState & /*state*/) {
                                   guide.TempsTotalParcoursSec());
 
                     std::snprintf(l4, sizeof(l4),
-                                  "Grille %dx%d (%.2fm): %.0f us | A* lisse (%u->%u pts): %.0f us | Recalculs: %u",
-                                  grille.NbColonnes(), grille.NbLignes(), grille.PasCelluleM(),
+                                  "Grille %dx%d (%s/%s): %.0f us | A* (%u->%u pts): %.0f us | Recalculs: %u | Sujet: %s",
+                                  grille.NbColonnes(), grille.NbLignes(),
+                                  grille.ModeOBBActif() ? "OBB" : "AABB",
+                                  grille.OptimSplattingActive() ? "Splat" : "Naif",
                                   grille.DernierTempsGrilleUs(),
                                   grille.DernierNbNoeudsBruts(), grille.DernierNbNoeudsLisses(),
                                   grille.DernierTempsAStarUs(),
-                                  guide.NbRecalculsDynamiques());
+                                  guide.NbRecalculsDynamiques(),
+                                  guide.IdParticipantCourant());
 
                     std::snprintf(l5, sizeof(l5),
-                                  "[G] Visite | [ClicG] Saisir meuble / Teleporter | [Q/E] Tourner | [H] Traces | [F5/F9] Sauv/Rech");
+                                  "[G] Visite | [ClicG] Meuble/Teleport/Panneau | [O/K] OBB/Splat | [U] P01..P06 | [F5/F9] Sauv");
 
                     std::snprintf(l6, sizeof(l6),
                                   "> %s",

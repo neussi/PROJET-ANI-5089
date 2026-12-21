@@ -82,6 +82,11 @@ namespace vr47 {
         mSonBaliseGuide = AudioGenerator::GenerateChord(freqBalise, 2, 1.60f, ampBalise);
         AudioGenerator::ApplyLfo(mSonBaliseGuide, 1.25f, 0.45f, WaveformType::SINE);
 
+        // Clic court de confirmation d'interface (non spatialisé : même niveau dans les deux oreilles)
+        mSonClicUI = AudioGenerator::GenerateTone(660.0f, 0.065f, WaveformType::SINE,
+                                                  AUDIO_DEFAULT_SAMPLE_RATE, 0.45f);
+        AudioGenerator::ApplyEnvelope(mSonClicUI, envClic);
+
         mInitialise = true;
         logger.Infof("[VR47/Audio] NKAudio initialise (HRTF=%s, secoursNull=%s)\n",
                      mHrtfActif ? "OUI" : "NON", mModeNullOutput ? "OUI" : "NON");
@@ -106,6 +111,7 @@ namespace vr47 {
         AudioLoader::Free(mSonPoseMeuble);
         AudioLoader::Free(mSonFinVisite);
         AudioLoader::Free(mSonBaliseGuide);
+        AudioLoader::Free(mSonClicUI);
         mInitialise = false;
     }
 
@@ -152,11 +158,52 @@ namespace vr47 {
         AudioEngine::Instance().Play(*echantillon, vp);
     }
 
-    void AudioSpatial::MettreAJourBaliseGuide(const NkVec3f &posGuideMonde, bool guideActif) {
+    void AudioSpatial::JouerClicInterfaceNonSpatialise(float32 gain) {
+        if (!mInitialise || !mSonClicUI.IsValid()) {
+            return;
+        }
+        VoiceParams vp;
+        vp.volume = NkClamp(gain, 0.05f, 1.0f);
+        vp.looping = false;
+        vp.source3d.positional = false; // Chapitre 19 : un son d'interface n'a pas de source dans la pièce
+        vp.source3d.useHrtf = false;
+        AudioEngine::Instance().Play(mSonClicUI, vp);
+    }
+
+    float32 AudioSpatial::CalculerOcclusion3Rayons(const HallPiece &hall,
+                                                   const NkVec3f &posAuditeur,
+                                                   const NkVec3f &posSource) const {
+        const float32 dx = posSource.x - posAuditeur.x;
+        const float32 dz = posSource.z - posAuditeur.z;
+        const float32 lenXZ = NkSqrt(dx * dx + dz * dz);
+        // Vecteur latéral perpendiculaire dans le plan horizontal (±0,25 m autour de la source)
+        NkVec3f lat = {0.25f, 0.f, 0.f};
+        if (lenXZ > 1e-4f) {
+            lat = {(-dz / lenXZ) * 0.25f, 0.f, (dx / lenXZ) * 0.25f};
+        }
+
+        int32 bloques = 0;
+        if (hall.SegmentCoupeObstacleAcoustique(posAuditeur, posSource)) {
+            ++bloques;
+        }
+        if (hall.SegmentCoupeObstacleAcoustique(posAuditeur, posSource + lat)) {
+            ++bloques;
+        }
+        if (hall.SegmentCoupeObstacleAcoustique(posAuditeur, posSource - lat)) {
+            ++bloques;
+        }
+        return static_cast<float32>(bloques) / 3.0f;
+    }
+
+    void AudioSpatial::MettreAJourBaliseGuide(const NkVec3f &posGuideMonde,
+                                              bool guideActif,
+                                              const HallPiece *hall,
+                                              const NkVec3f *posAuditeurMonde) {
         if (!mInitialise || !mSonBaliseGuide.IsValid()) {
             return;
         }
         AudioEngine &eng = AudioEngine::Instance();
+        const NkVec3f posEm = {posGuideMonde.x, posGuideMonde.y + 1.35f, posGuideMonde.z};
         if (guideActif) {
             if (!mVoixBaliseGuide.IsValid() || !eng.IsPlaying(mVoixBaliseGuide)) {
                 VoiceParams vp;
@@ -166,18 +213,23 @@ namespace vr47 {
                 vp.source3d.positional = true;
                 vp.source3d.useHrtf = mHrtfActif;
                 vp.source3d.airAbsorption = true;
-                vp.source3d.minDistance = 0.70f;
+                vp.source3d.minDistance = 0.70f; // Plancher protégeant l'oreille à courte distance
                 vp.source3d.maxDistance = 11.0f;
-                vp.source3d.position[0] = posGuideMonde.x;
-                vp.source3d.position[1] = posGuideMonde.y + 1.35f;
-                vp.source3d.position[2] = posGuideMonde.z;
+                vp.source3d.position[0] = posEm.x;
+                vp.source3d.position[1] = posEm.y;
+                vp.source3d.position[2] = posEm.z;
                 mVoixBaliseGuide = eng.Play(mSonBaliseGuide, vp);
             } else {
-                eng.SetSourcePosition(mVoixBaliseGuide, posGuideMonde.x, posGuideMonde.y + 1.35f, posGuideMonde.z);
+                eng.SetSourcePosition(mVoixBaliseGuide, posEm.x, posEm.y, posEm.z);
+            }
+            if (mVoixBaliseGuide.IsValid() && hall != nullptr && posAuditeurMonde != nullptr) {
+                mDerniereOcclusionBalise = CalculerOcclusion3Rayons(*hall, *posAuditeurMonde, posEm);
+                eng.SetSourceOcclusion(mVoixBaliseGuide, mDerniereOcclusionBalise);
             }
         } else if (mVoixBaliseGuide.IsValid()) {
             eng.Stop(mVoixBaliseGuide, 0.15f);
             mVoixBaliseGuide = AUDIO_HANDLE_INVALID;
+            mDerniereOcclusionBalise = 0.f;
         }
     }
 

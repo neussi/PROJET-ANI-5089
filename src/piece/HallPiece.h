@@ -25,6 +25,9 @@ namespace vr47 {
         bool instancingMeubles = true;
         nkentseu::float32 pasGrilleM = 0.15f;
         nkentseu::float32 rayonSecuriteM = 0.22f;
+        bool collisionGrilleOBB = true;
+        bool optimSplattingGrille = true;
+        bool chargerSauvegardeAuto = true;
     };
 
     struct CotesHall {
@@ -93,6 +96,13 @@ namespace vr47 {
             // Vérifie qu'une position (x, z) au sol est libre pour le visiteur
             bool PositionVisiteurValide(nkentseu::float32 x, nkentseu::float32 z,
                                         nkentseu::float32 rayonVisiteur = 0.25f) const;
+
+            // Applique ou retire la perturbation standardisée du protocole ANI-IA-5089 (chaise_2)
+            bool AppliquerPerturbationProtocole(bool fermerPassageChaises);
+
+            // Teste si un segment 3D coupe un pilier ou un meuble haut (occlusion acoustique 3 rayons)
+            bool SegmentCoupeObstacleAcoustique(const nkentseu::math::NkVec3f &a,
+                                                const nkentseu::math::NkVec3f &b) const;
 
             // Soumet l'architecture du hall, le mètre virtuel de 1,00 m (gradué tous les 10 cm) et les meubles
             void SoumettreGeometrie(nkentseu::renderer::NkRender3D *r3d,

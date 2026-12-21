@@ -73,7 +73,20 @@ namespace vr47 {
             // Dessin 3D du personnage guide, du panneau spatial 3D d'étapes et des 2 tracés comparés au sol
             void SoumettreGuideEtTraces3D(nkentseu::renderer::NkRender3D *r3d,
                                           nkentseu::renderer::NkMeshSystem *meshes,
-                                          nkentseu::float32 tempsAnim) const;
+                                          nkentseu::float32 tempsAnim,
+                                          bool modeTeleportActif = false) const;
+
+            // Pointage AIM_POSE sur le panneau spatial 3D (retourne -1, 0 = LANCER/RELANCER, 1 = MODE)
+            nkentseu::int32 MettreAJourSurvolPanneau3D(const nkentseu::math::NkVec3f &origRayon,
+                                                       const nkentseu::math::NkVec3f &dirRayon,
+                                                       bool &changementBoutonOut);
+            nkentseu::int32 BoutonPanneauSurvole() const { return mBoutonPanneauSurvole; }
+
+            // Code participant actif pour les passations ANI-IA-5089 (DEV_AUTO ou P01..P06)
+            void DefinirParticipantEtude(const char *idParticipant, const char *cheminCsv = nullptr);
+            void CyclerParticipantEtude();
+            const char *IdParticipantCourant() const { return mIdParticipant.CStr(); }
+            const char *CheminCsvCourant() const { return mCheminCsvActif.CStr(); }
 
             // Exporte une ligne de mesures objectives au format CSV (protocole d'étude VR-47)
             bool ExporterLigneEssaiCSV(const char *cheminCsv,
@@ -119,6 +132,16 @@ namespace vr47 {
 
             nkentseu::NkVector<nkentseu::math::NkVec3f> mTraceGuide;
             nkentseu::NkVector<nkentseu::math::NkVec3f> mTraceVisiteur;
+
+            // État d'interaction rayon AIM_POSE sur le panneau spatial 3D
+            nkentseu::int32 mBoutonPanneauSurvole = -1;
+            bool mImpactPanneauValide = false;
+            nkentseu::math::NkVec3f mPointImpactPanneauLocal = {0.f, 0.f, 0.f};
+
+            // Paramètres d'export étude ANI-IA-5089
+            nkentseu::int32 mIndiceParticipant = 0; // 0 = DEV_AUTO, 1..6 = P01..P06
+            nkentseu::NkString mIdParticipant = "DEV_AUTO";
+            nkentseu::NkString mCheminCsvActif = "docs/data/passations_essais_dev.csv";
     };
 
 } // namespace vr47

@@ -121,12 +121,21 @@ namespace vr47 {
         return NkCamera3D(cd);
     }
 
+    void InteractionVR::DeclencherVibrationCourte(nkxr::NkXrSession *session,
+                                                  float32 amplitude,
+                                                  float32 dureeSec) const {
+        if (session != nullptr) {
+            session->ApplyHaptic(mActHaptic, NkClamp(amplitude, 0.05f, 1.0f), dureeSec);
+        }
+    }
+
     bool InteractionVR::MettreAJourTrame(nkxr::NkXrSession *session,
                                          const nkxr::NkXrFrameState &frameState,
                                          const nkxr::NkXrSpace &stageSpace,
                                          float32 dtSec,
                                          bool toucheTeleportFront,
                                          float32 rotationMeubleDeg,
+                                         bool bloquerSelectPourUI,
                                          HallPiece &hall,
                                          nkxr::NkXrView outViews[nkxr::NK_XR_EYE_COUNT],
                                          bool &outHaveViews) {
@@ -138,6 +147,7 @@ namespace vr47 {
 
         nkxr::NkXrActionStateBool selectState{};
         session->GetActionStateBool(mActSelect, selectState);
+        mFrontMontantSelect = (selectState.active && selectState.current && selectState.changed);
         nkxr::NkXrActionStateVec2 moveState{};
         session->GetActionStateVec2(mActMove, moveState);
 
@@ -184,8 +194,8 @@ namespace vr47 {
         mIndexMeubleSurvole = hall.TrouverMeubleVise(mOrigineRayon, mDirRayon, 4.2f, distMeuble);
 
         if (mIndexMeubleSaisi < 0) {
-            // Front montant sur un meuble survolé : prise de l'objet
-            if (selectState.active && selectState.current && selectState.changed && mIndexMeubleSurvole >= 0) {
+            // Front montant sur un meuble survolé : prise de l'objet (sauf si le rayon vise un bouton du panneau 3D)
+            if (!bloquerSelectPourUI && selectState.active && selectState.current && selectState.changed && mIndexMeubleSurvole >= 0) {
                 mIndexMeubleSaisi = mIndexMeubleSurvole;
                 const MeubleHall &m = hall.Meubles()[static_cast<usize>(mIndexMeubleSaisi)];
                 // Intersection du rayon avec le plan horizontal passant par la base (ou distance courante)
@@ -280,7 +290,7 @@ namespace vr47 {
             }
 
             const bool clicTeleport = toucheTeleportFront ||
-                                      (mIndexMeubleSaisi < 0 && mIndexMeubleSurvole < 0 &&
+                                      (!bloquerSelectPourUI && mIndexMeubleSaisi < 0 && mIndexMeubleSurvole < 0 &&
                                        selectState.active && !selectState.current && selectState.changed);
             if (!mTeleportEnCours && clicTeleport && mCibleTeleportVisible && mCibleTeleportValide) {
                 mTeleportEnCours = true;

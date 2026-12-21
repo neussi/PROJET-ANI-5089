@@ -19,6 +19,27 @@ namespace vr47 {
                     z >= box.min.z - marge && z <= box.max.z + marge);
         }
 
+        struct ObstacleOriente2D {
+            float32 posX = 0.f;
+            float32 posZ = 0.f;
+            float32 cosYaw = 1.f;
+            float32 sinYaw = 0.f;
+            float32 demiXElargi = 0.5f;
+            float32 demiZElargi = 0.5f;
+            NkAABB aabbElargie{};
+        };
+
+        static bool PointDansOBB2D(float32 x, float32 z, const ObstacleOriente2D &ob) {
+            const float32 dx = x - ob.posX;
+            const float32 dz = z - ob.posZ;
+            // Rotation inverse de -yawDeg dans le plan XZ du meuble :
+            // localX = dx * cos(yaw) - dz * sin(yaw)
+            // localZ = dx * sin(yaw) + dz * cos(yaw)
+            const float32 lx =  dx * ob.cosYaw - dz * ob.sinYaw;
+            const float32 lz =  dx * ob.sinYaw + dz * ob.cosYaw;
+            return (NkAbs(lx) <= ob.demiXElargi) && (NkAbs(lz) <= ob.demiZElargi);
+        }
+
         // Opérations de tas binaire min sur mTasOuvert trié par mScoreF
         static void TasPousser(NkVector<int32> &tas, const NkVector<float32> &scoreF, int32 noeud) {
             tas.PushBack(noeud);
@@ -68,9 +89,14 @@ namespace vr47 {
 
     } // namespace
 
-    void GrilleNavigation::Configurer(float32 pasCelluleM, float32 rayonSecuriteM) {
+    void GrilleNavigation::Configurer(float32 pasCelluleM,
+                                      float32 rayonSecuriteM,
+                                      bool utiliserOBB,
+                                      bool utiliserSplattingLocal) {
         mPasCellule = NkClamp(pasCelluleM, 0.05f, 0.50f);
         mRayonSecurite = NkClamp(rayonSecuriteM, 0.10f, 0.60f);
+        mUtiliserOBB = utiliserOBB;
+        mOptimSplatting = utiliserSplattingLocal;
     }
 
     void GrilleNavigation::ReconstruireDepuisPiece(const HallPiece &hall) {
@@ -88,52 +114,154 @@ namespace vr47 {
         if (mNbLignes < 4) mNbLignes = 4;
 
         const usize total = usize(mNbCols * mNbLignes);
-        mOccupation.Resize(total, 0u);
-
-        // Pré-calcul des AABB monde des meubles et des deux piliers
-        const NkVector<MeubleHall> &meubles = hall.Meubles();
-        NkVector<NkAABB> obstacles;
-        obstacles.Reserve(meubles.Size() + 2u);
-        for (usize i = 0; i < meubles.Size(); ++i) {
-            obstacles.PushBack(meubles[i].CalculerAABBMonde());
+        mOccupation.Resize(total);
+        for (usize i = 0; i < total; ++i) {
+            mOccupation[i] = 0u;
         }
 
-        const float32 demiPilier = c.pilierSection * 0.5f;
-        NkAABB pilier1;
-        pilier1.min = {c.pilier1X - demiPilier, 0.f, c.pilier1Z - demiPilier};
-        pilier1.max = {c.pilier1X + demiPilier, c.hauteurY, c.pilier1Z + demiPilier};
-        obstacles.PushBack(pilier1);
+        // Pré-calcul des obstacles orientés (OBB) et de leurs boîtes englobantes (AABB)
+        const NkVector<MeubleHall> &meubles = hall.Meubles();
+        NkVector<ObstacleOriente2D> obstacles;
+        obstacles.Reserve(meubles.Size() + 2u);
 
-        NkAABB pilier2;
-        pilier2.min = {c.pilier2X - demiPilier, 0.f, c.pilier2Z - demiPilier};
-        pilier2.max = {c.pilier2X + demiPilier, c.hauteurY, c.pilier2Z + demiPilier};
-        obstacles.PushBack(pilier2);
+        for (usize i = 0; i < meubles.Size(); ++i) {
+            const MeubleHall &m = meubles[i];
+            ObstacleOriente2D ob;
+            ob.posX = m.posX;
+            ob.posZ = m.posZ;
+            const float32 rad = m.yawDeg * NK_PI_F / 180.f;
+            ob.cosYaw = NkCos(rad);
+            ob.sinYaw = NkSin(rad);
+            ob.demiXElargi = m.taille.x * 0.5f + mRayonSecurite;
+            ob.demiZElargi = m.taille.z * 0.5f + mRayonSecurite;
+            NkAABB b = m.CalculerAABBMonde();
+            b.min.x -= mRayonSecurite;
+            b.max.x += mRayonSecurite;
+            b.min.z -= mRayonSecurite;
+            b.max.z += mRayonSecurite;
+            ob.aabbElargie = b;
+            obstacles.PushBack(ob);
+        }
+
+        const float32 demiPilierElargi = c.pilierSection * 0.5f + mRayonSecurite;
+        for (int p = 0; p < 2; ++p) {
+            const float32 px = (p == 0) ? c.pilier1X : c.pilier2X;
+            const float32 pz = (p == 0) ? c.pilier1Z : c.pilier2Z;
+            ObstacleOriente2D ob;
+            ob.posX = px;
+            ob.posZ = pz;
+            ob.cosYaw = 1.f;
+            ob.sinYaw = 0.f;
+            ob.demiXElargi = demiPilierElargi;
+            ob.demiZElargi = demiPilierElargi;
+            ob.aabbElargie.min = {px - demiPilierElargi, 0.f, pz - demiPilierElargi};
+            ob.aabbElargie.max = {px + demiPilierElargi, c.hauteurY, pz + demiPilierElargi};
+            obstacles.PushBack(ob);
+        }
 
         const float32 limiteMurX = c.longueurX * 0.5f - mRayonSecurite;
         const float32 limiteMurZ = c.largeurZ * 0.5f - mRayonSecurite;
-
         int32 occupees = 0;
-        for (int32 lig = 0; lig < mNbLignes; ++lig) {
-            for (int32 col = 0; col < mNbCols; ++col) {
-                const NkVec3f centre = CelluleVersMonde(col, lig);
-                bool bloque = false;
 
-                if (centre.x <= -limiteMurX || centre.x >= limiteMurX ||
-                    centre.z <= -limiteMurZ || centre.z >= limiteMurZ) {
-                    bloque = true;
+        if (!mOptimSplatting) {
+            // Mode de référence avant optimisation S4 : balayage exhaustif O(nbCellules * nbObstacles)
+            for (int32 lig = 0; lig < mNbLignes; ++lig) {
+                for (int32 col = 0; col < mNbCols; ++col) {
+                    const NkVec3f centre = CelluleVersMonde(col, lig);
+                    bool bloque = false;
+
+                    if (centre.x <= -limiteMurX || centre.x >= limiteMurX ||
+                        centre.z <= -limiteMurZ || centre.z >= limiteMurZ) {
+                        bloque = true;
+                    } else {
+                        for (usize k = 0; k < obstacles.Size(); ++k) {
+                            const bool touche = mUtiliserOBB
+                                ? PointDansOBB2D(centre.x, centre.z, obstacles[k])
+                                : PointDansAABB2DElargie(centre.x, centre.z, obstacles[k].aabbElargie, 0.f);
+                            if (touche) {
+                                bloque = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (bloque) {
+                        mOccupation[usize(lig * mNbCols + col)] = 1u;
+                        ++occupees;
+                    }
+                }
+            }
+        } else {
+            // Mode optimisé S4 (Localized Bounding-Box Splatting) :
+            // 1) Marquage direct des bordures de murs sans parcourir l'intérieur libre
+            for (int32 lig = 0; lig < mNbLignes; ++lig) {
+                const float32 cz = mMinZ + (float32(lig) + 0.5f) * mPasCellule;
+                if (cz <= -limiteMurZ || cz >= limiteMurZ) {
+                    const usize baseLig = usize(lig * mNbCols);
+                    for (int32 col = 0; col < mNbCols; ++col) {
+                        if (mOccupation[baseLig + usize(col)] == 0u) {
+                            mOccupation[baseLig + usize(col)] = 1u;
+                            ++occupees;
+                        }
+                    }
                 } else {
-                    for (usize k = 0; k < obstacles.Size(); ++k) {
-                        if (PointDansAABB2DElargie(centre.x, centre.z, obstacles[k], mRayonSecurite)) {
-                            bloque = true;
+                    for (int32 col = 0; col < mNbCols; ++col) {
+                        const float32 cx = mMinX + (float32(col) + 0.5f) * mPasCellule;
+                        if (cx <= -limiteMurX) {
+                            const usize idx = usize(lig * mNbCols + col);
+                            if (mOccupation[idx] == 0u) {
+                                mOccupation[idx] = 1u;
+                                ++occupees;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                    for (int32 col = mNbCols - 1; col >= 0; --col) {
+                        const float32 cx = mMinX + (float32(col) + 0.5f) * mPasCellule;
+                        if (cx >= limiteMurX) {
+                            const usize idx = usize(lig * mNbCols + col);
+                            if (mOccupation[idx] == 0u) {
+                                mOccupation[idx] = 1u;
+                                ++occupees;
+                            }
+                        } else {
                             break;
                         }
                     }
                 }
+            }
 
-                const usize idx = usize(lig * mNbCols + col);
-                mOccupation[idx] = bloque ? 1u : 0u;
-                if (bloque) {
-                    ++occupees;
+            // 2) Projection locale de chaque obstacle uniquement sur sa sous-fenêtre de cellules
+            const float32 invPas = 1.0f / mPasCellule;
+            for (usize k = 0; k < obstacles.Size(); ++k) {
+                const ObstacleOriente2D &ob = obstacles[k];
+                int32 cMin = int32((ob.aabbElargie.min.x - mMinX) * invPas) - 1;
+                int32 cMax = int32((ob.aabbElargie.max.x - mMinX) * invPas) + 1;
+                int32 lMin = int32((ob.aabbElargie.min.z - mMinZ) * invPas) - 1;
+                int32 lMax = int32((ob.aabbElargie.max.z - mMinZ) * invPas) + 1;
+                cMin = NkClamp(cMin, 0, mNbCols - 1);
+                cMax = NkClamp(cMax, 0, mNbCols - 1);
+                lMin = NkClamp(lMin, 0, mNbLignes - 1);
+                lMax = NkClamp(lMax, 0, mNbLignes - 1);
+
+                for (int32 lig = lMin; lig <= lMax; ++lig) {
+                    const float32 cz = mMinZ + (float32(lig) + 0.5f) * mPasCellule;
+                    const usize baseLig = usize(lig * mNbCols);
+                    for (int32 col = cMin; col <= cMax; ++col) {
+                        const usize idx = baseLig + usize(col);
+                        if (mOccupation[idx] != 0u) {
+                            continue;
+                        }
+                        const float32 cx = mMinX + (float32(col) + 0.5f) * mPasCellule;
+                        const bool touche = mUtiliserOBB
+                            ? PointDansOBB2D(cx, cz, ob)
+                            : PointDansAABB2DElargie(cx, cz, ob.aabbElargie, 0.f);
+                        if (touche) {
+                            mOccupation[idx] = 1u;
+                            ++occupees;
+                        }
+                    }
                 }
             }
         }

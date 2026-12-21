@@ -99,6 +99,9 @@ with workspace("ProjetVR47Wks", location="."):
         objdir("Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
         targetdir("Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
 
+        apppublisher("Equipe VR-47 (ENSPY ANI-IA-5089)")
+        appversion("1.0.0")
+
         defines([
             "NKENTSEU_SERIALIZATION_STATIC_LIB",
             "NKRENDERER_USE_NKGLAD=1",
@@ -133,11 +136,12 @@ with workspace("ProjetVR47Wks", location="."):
             ])
 
         with filter("system:Windows"):
+            windowedapp()
+            usetoolchain("clang-mingw")
             defines(["WIN32_LEAN_AND_MEAN", "_UNICODE", "UNICODE"])
-            libdirs([
-                os.path.join(NK_ROOT, "Build", "Lib", "Release-Windows"),
-                os.path.join(NK_ROOT, "Build", "Lib", "Debug-Windows"),
-            ])
+            _nk_win_rel = os.path.join(NK_ROOT, "Build", "Lib", "Release-Windows")
+            _nk_win_dbg = os.path.join(NK_ROOT, "Build", "Lib", "Debug-Windows")
+            libdirs([_nk_win_rel, _nk_win_dbg])
             links(_NK_LIBS + [
                 "user32", "gdi32", "opengl32", "dwmapi", "shell32", "advapi32",
                 "d3d11", "d3d12", "dxgi", "dxguid", "d3dcompiler", "uuid", "ole32", "winmm",
