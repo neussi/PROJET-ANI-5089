@@ -248,14 +248,10 @@ namespace {
             lissesContourne = grille.DernierNbNoeudsLisses();
         }
 
-        // Test sauvegarde + rechargement fichier meubles (sans polluer une éventuelle sauvegarde utilisateur)
-        const bool existaitAvant = NkFile::Exists("assets/meubles_sauvegarde.cfg");
+        // Test d'integrite aller-retour sauvegarde + rechargement fichier meubles (sans polluer la sauvegarde utilisateur)
         const char *cheminBancSauv = "assets/meubles_bench_tmp.cfg";
-        const bool sauvOk = hall.SauvegarderArrangement(cheminBancSauv);
-        hall.ReinitialiserArrangementInitial();
-        const bool rechOk = hall.RechargerArrangement(cheminBancSauv);
+        const bool integritePersistanceOk = hall.VerifierIntegritePersistance(cheminBancSauv);
         std::remove(cheminBancSauv);
-        (void)existaitAvant;
         hall.ReinitialiserArrangementInitial();
         guide.NotifierModificationPiece(hall, grille);
 
@@ -270,7 +266,7 @@ namespace {
         logger.Infof("[VR47/BENCH_ASTAR] Etape 1->2 : %.1f us (%u->%u noeuds) | Etape 2->3 : %.1f us (%u->%u noeuds)\n",
                      astarEtape2Us, bruts2, lisses2, astarEtape3Us, bruts3, lisses3);
         logger.Infof("[VR47/BENCH_ASTAR] Contournement apres fermeture chaises (deplace=%s, route=%s) : "
-                     "grille_moy=%.1f us + A*_moy=%.1f us = total_moy=%.1f us (max=%.1f us) | noeuds %u -> %u | persistance=%s/%s\n",
+                     "grille_moy=%.1f us + A*_moy=%.1f us = total_moy=%.1f us (max=%.1f us) | noeuds %u -> %u | persistance_integrite=%s\n",
                      deplacementOk ? "OUI" : "NON",
                      cheminContourneOk ? "OUI" : "NON",
                      sommeRerouteGrilleUs / 50.0,
@@ -278,7 +274,7 @@ namespace {
                      (sommeRerouteGrilleUs + sommeRerouteAStarUs) / 50.0,
                      maxRerouteTotUs,
                      brutsContourne, lissesContourne,
-                     sauvOk ? "OK" : "KO", rechOk ? "OK" : "KO");
+                     integritePersistanceOk ? "OK" : "KO");
     }
 
 } // namespace
@@ -306,6 +302,9 @@ int nkmain(const NkEntryState & /*state*/) {
     }
     if (const char *envInst = std::getenv("VR47_INSTANCING")) {
         if (*envInst) cfgMoteur.instancingMeubles = (std::atoi(envInst) != 0);
+    }
+    if (const char *envScale = std::getenv("VR47_RENDER_SCALE")) {
+        if (*envScale) cfgMoteur.echelleRendu = NkClamp(static_cast<float32>(std::atof(envScale)), 0.50f, 1.25f);
     }
     if (const char *envObb = std::getenv("VR47_OBB")) {
         if (*envObb) cfgMoteur.collisionGrilleOBB = (std::atoi(envObb) != 0);
@@ -356,9 +355,10 @@ int nkmain(const NkEntryState & /*state*/) {
     }
 
     // 3) Création de la session NKXR (simulateur par défaut, compatible OpenXR)
+    float32 echelleRenduCourante = NkClamp(cfgMoteur.echelleRendu, 0.50f, 1.25f);
     nkxr::NkXrSessionDesc xrDesc;
     xrDesc.window = &window;
-    xrDesc.renderScale = 1.0f;
+    xrDesc.renderScale = echelleRenduCourante;
     xrDesc.halfRate = false;
     xrDesc.submitDepthLayer = false;
     nkxr::NkXrApplyEnvOverrides(xrDesc);
@@ -421,10 +421,19 @@ int nkmain(const NkEntryState & /*state*/) {
         return 5;
     }
 
-    uint32 eyeW = W / 2u;
-    uint32 eyeH = H;
-    if (eyeW < 64u) eyeW = 64u;
-    if (eyeH < 64u) eyeH = 64u;
+    auto calculerTailleOeil = [](uint32 largFen, uint32 hautFen, float32 echelle,
+                                 uint32 &outEyeW, uint32 &outEyeH) {
+        const uint32 wScaled = static_cast<uint32>(static_cast<float32>(largFen / 2u) * echelle + 0.5f);
+        const uint32 hScaled = static_cast<uint32>(static_cast<float32>(hautFen) * echelle + 0.5f);
+        outEyeW = (wScaled >= 64u) ? wScaled : 64u;
+        outEyeH = (hScaled >= 64u) ? hScaled : 64u;
+    };
+
+    uint32 eyeW = 64u;
+    uint32 eyeH = 64u;
+    calculerTailleOeil(W, H, echelleRenduCourante, eyeW, eyeH);
+    logger.Infof("[VR47] Cibles hors-ecran VR : %u x %u par oeil (echelle_rendu = %.2f, fenetre %u x %u)\n",
+                 eyeW, eyeH, echelleRenduCourante, W, H);
 
     NkOffscreenTarget *eyeTargets[nkxr::NK_XR_EYE_COUNT] = {};
     NkRenderer *rEye[nkxr::NK_XR_EYE_COUNT] = {};
@@ -686,6 +695,34 @@ int nkmain(const NkEntryState & /*state*/) {
                 }
                 timerMessageSec = 3.8f;
                 break;
+            case NkKey::NK_F7: {
+                echelleRenduCourante = NkClamp(echelleRenduCourante - 0.15f, 0.55f, 1.25f);
+                pendingResize = true;
+                pendingW = W;
+                pendingH = H;
+                interaction.ReinitialiserMesuresCadence();
+                char msgEch[128];
+                std::snprintf(msgEch, sizeof(msgEch),
+                              "Echelle de resolution VR diminuee : %.2f (mesure relancee)",
+                              echelleRenduCourante);
+                messageAction = msgEch;
+                timerMessageSec = 3.5f;
+                break;
+            }
+            case NkKey::NK_F8: {
+                echelleRenduCourante = NkClamp(echelleRenduCourante + 0.15f, 0.55f, 1.25f);
+                pendingResize = true;
+                pendingW = W;
+                pendingH = H;
+                interaction.ReinitialiserMesuresCadence();
+                char msgEch[128];
+                std::snprintf(msgEch, sizeof(msgEch),
+                              "Echelle de resolution VR augmentee : %.2f (mesure relancee)",
+                              echelleRenduCourante);
+                messageAction = msgEch;
+                timerMessageSec = 3.5f;
+                break;
+            }
             case NkKey::NK_F5:
                 if (hall.SauvegarderArrangement("assets/meubles_sauvegarde.cfg")) {
                     messageAction = "Arrangement des meubles sauvegarde -> assets/meubles_sauvegarde.cfg";
@@ -765,14 +802,17 @@ int nkmain(const NkEntryState & /*state*/) {
             continue;
         }
 
-        // Redimensionnement complet : détruire swapchain, recréer cible, réenregistrer poignée native !
+        // Redimensionnement complet (fenêtre ou échelle de résolution VR F7/F8) :
+        // détruire swapchain, recréer cible, coupler SetRenderSizeOverride + SetFinalColorTarget + SetImageNative !
         if (pendingResize) {
             device->WaitIdle();
+            const bool fenetreChangee = (pendingW != W || pendingH != H);
             W = pendingW;
             H = pendingH;
-            eyeW = (W / 2u >= 64u) ? (W / 2u) : 64u;
-            eyeH = (H >= 64u) ? H : 64u;
-            rMain->OnResize(W, H);
+            calculerTailleOeil(W, H, echelleRenduCourante, eyeW, eyeH);
+            if (fenetreChangee) {
+                rMain->OnResize(W, H);
+            }
 
             for (uint32 e = 0; e < nkxr::NK_XR_EYE_COUNT; ++e) {
                 xrSession->DestroySwapchain(eyeSwapchains[e]);
@@ -877,9 +917,9 @@ int nkmain(const NkEntryState & /*state*/) {
                           &audio, interaction.NomModeDeplacement());
 
         if (haveViews) {
-            const NkVec3f pieds = interaction.PositionMondeVisiteur();
-            const NkVec3f posTete = {pieds.x, hall.Cotes().hauteurYeux, pieds.z};
-            audio.MettreAJourEcouteur(posTete, interaction.DirectionRegardMonde(), {0.f, 1.f, 0.f});
+            audio.MettreAJourEcouteur(interaction.PositionTeteMonde(),
+                                      interaction.DirectionRegardMonde(),
+                                      interaction.DirectionHautTeteMonde());
         }
 
         // ── RENDU PAR ŒIL + COMPOSITION CÔTE À CÔTE ──────────────────────────
@@ -1003,12 +1043,12 @@ int nkmain(const NkEntryState & /*state*/) {
                     char l1[256], l2[256], l3[256], l4[256], l5[256], l6[256];
 
                     std::snprintf(l1, sizeof(l1),
-                                  "VR-47 | Backend: %s | %s | %.2f ms (%.0f FPS) | Draws/oeil: %u | Instancing: %s",
+                                  "VR-47 | %s | %s (ech %.2f: %ux%u) | Moy %.2f / Med %.2f ms (%.0f FPS) | Draws: %u",
                                   NkGraphicsApiName(apiActive),
-                                  stereoActif ? "STEREO 2 yeux" : "MONO 1 oeil",
-                                  bilan.moyenMs, bilan.fpsEquivalent,
-                                  dernierDrawCallsOeil,
-                                  instancingActif ? "ON" : "OFF");
+                                  stereoActif ? "STEREO" : "MONO",
+                                  echelleRenduCourante, eyeW, eyeH,
+                                  bilan.moyenMs, bilan.medianeMs, bilan.fpsEquivalent,
+                                  dernierDrawCallsOeil);
 
                     std::snprintf(l2, sizeof(l2),
                                   "IPD: %.1f mm [F3/F4] | Prediction pose: %s [P] | Locomotion: %s [Tab]",
@@ -1037,7 +1077,10 @@ int nkmain(const NkEntryState & /*state*/) {
                                   guide.IdParticipantCourant());
 
                     std::snprintf(l5, sizeof(l5),
-                                  "[G] Visite | [ClicG] Meuble/Teleport/Panneau | [O/K] OBB/Splat | [U] P01..P06 | [F5/F9] Sauv");
+                                  "[G] Visite | [ClicG] Meuble/Teleport/UI | [F7/F8] Ech %.2f | [I] Inst:%s | [O/K] OBB/Splat | [U] %s",
+                                  echelleRenduCourante,
+                                  instancingActif ? "ON" : "OFF",
+                                  guide.IdParticipantCourant());
 
                     std::snprintf(l6, sizeof(l6),
                                   "> %s",
@@ -1098,19 +1141,26 @@ int nkmain(const NkEntryState & /*state*/) {
         }
     }
 
-    // 9) Synthèse métrologique de fin de session dans logs/app.log
+    // 9) Synthèse métrologique de fin de session dans logs/app.log (moyenne, médiane, max, P99 et dépassements)
     const vr47::BilanCadence bilanFinal = interaction.CalculerBilanCadence();
-    logger.Infof("[VR47/BILAN] Backend=%s | Stereo=%s | Prediction=%s | Instancing=%s | DrawsOeil=%u (Elimines=%u) | "
-                 "Echantillons=%u | Moyen=%.3f ms | Min=%.3f ms | Max=%.3f ms | P99=%.3f ms | FPS=%.1f\n",
+    logger.Infof("[VR47/BILAN] Backend=%s | Stereo=%s | Echelle=%.2f (%ux%u/oeil) | Prediction=%s | Instancing=%s | "
+                 "DrawsOeil=%u (Elimines=%u) | Echantillons=%u | Moyen=%.3f ms | Mediane=%.3f ms | "
+                 "Min=%.3f ms | Max=%.3f ms | P99=%.3f ms | FPS=%.1f | "
+                 "Depassements(11.1ms/13.9ms/16.7ms)=%u/%u/%u\n",
                  NkGraphicsApiName(apiActive),
                  stereoActif ? "OUI" : "NON",
+                 echelleRenduCourante, eyeW, eyeH,
                  interaction.PredictionPoseActive() ? "ON" : "OFF",
                  instancingActif ? "ON" : "OFF",
                  dernierDrawCallsOeil,
                  dernierCulledOeil,
                  bilanFinal.nbEchantillons,
-                 bilanFinal.moyenMs, bilanFinal.minMs, bilanFinal.maxMs, bilanFinal.p99Ms,
-                 bilanFinal.fpsEquivalent);
+                 bilanFinal.moyenMs, bilanFinal.medianeMs,
+                 bilanFinal.minMs, bilanFinal.maxMs, bilanFinal.p99Ms,
+                 bilanFinal.fpsEquivalent,
+                 bilanFinal.nbDepassements90Hz,
+                 bilanFinal.nbDepassements72Hz,
+                 bilanFinal.nbDepassements60Hz);
 
     // 10) Fermeture propre dans l'ordre inverse des créations
     device->WaitIdle();
