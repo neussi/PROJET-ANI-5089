@@ -79,6 +79,9 @@ namespace vr47 {
         mDecalageMonde = {cotes.departVisiteurX, 0.f, cotes.departVisiteurZ};
         mYawMondeRad = 0.f;
         mPositionPiedsMonde = mDecalageMonde;
+        mPositionTeteMonde = {cotes.departVisiteurX, cotes.hauteurYeux, cotes.departVisiteurZ};
+        mDirectionRegardMonde = {0.f, 0.f, -1.f};
+        mDirectionHautMonde = {0.f, 1.f, 0.f};
         mIndexMeubleSaisi = -1;
         mIndexMeubleSurvole = -1;
         mTeleportEnCours = false;
@@ -170,9 +173,11 @@ namespace vr47 {
             outViews[1].position = centreTete + droiteTete * (mIpdMeters * 0.5f);
 
             const NkVec3f teteMonde = AppliquerMonde(centreTete);
+            mPositionTeteMonde = teteMonde;
             mPositionPiedsMonde = {teteMonde.x, 0.f, teteMonde.z};
             const NkQuatf oriTeteMonde = AppliquerOrientationMonde(outViews[0].orientation);
             mDirectionRegardMonde = nkxr::NkXrForward(oriTeteMonde);
+            mDirectionHautMonde = nkxr::NkXrUp(oriTeteMonde);
         }
 
         // Localisation de la visée (manette ou main simulée) au même instant de pose
@@ -265,11 +270,13 @@ namespace vr47 {
                         if (hall.PositionVisiteurValide(mPositionPiedsMonde.x + dep.x, mPositionPiedsMonde.z)) {
                             mDecalageMonde.x += dep.x;
                             mPositionPiedsMonde.x += dep.x;
+                            mPositionTeteMonde.x += dep.x;
                             enMouvementContinu = true;
                         }
                         if (hall.PositionVisiteurValide(mPositionPiedsMonde.x, mPositionPiedsMonde.z + dep.z)) {
                             mDecalageMonde.z += dep.z;
                             mPositionPiedsMonde.z += dep.z;
+                            mPositionTeteMonde.z += dep.z;
                             enMouvementContinu = true;
                         }
                     }
@@ -310,6 +317,7 @@ namespace vr47 {
                 };
                 mDecalageMonde = mDecalageMonde + deltaXZ;
                 mPositionPiedsMonde = mDestinationTeleportAttente;
+                mPositionTeteMonde = mPositionTeteMonde + deltaXZ;
                 mTeleportEnCours = false;
             }
         } else if (mAlphaFonduNoir > 0.f) {
@@ -403,11 +411,20 @@ namespace vr47 {
 
         float64 somme = 0.0;
         for (usize i = 0; i < n; ++i) {
-            somme += static_cast<float64>(tries[i]);
+            const float32 valMs = tries[i];
+            somme += static_cast<float64>(valMs);
+            if (valMs > 11.111f) ++b.nbDepassements90Hz;
+            if (valMs > 13.889f) ++b.nbDepassements72Hz;
+            if (valMs > 16.667f) ++b.nbDepassements60Hz;
         }
 
         b.nbEchantillons = static_cast<uint32>(n);
         b.moyenMs = static_cast<float32>(somme / static_cast<float64>(n));
+        if ((n % 2u) == 1u) {
+            b.medianeMs = tries[n / 2u];
+        } else {
+            b.medianeMs = 0.5f * (tries[(n / 2u) - 1u] + tries[n / 2u]);
+        }
         b.minMs = tries[0];
         b.maxMs = tries[n - 1];
         usize idxP99 = static_cast<usize>(static_cast<float64>(n - 1) * 0.99);

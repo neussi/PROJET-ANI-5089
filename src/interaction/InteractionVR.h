@@ -24,10 +24,14 @@ namespace vr47 {
     struct BilanCadence {
         nkentseu::uint32 nbEchantillons = 0;
         nkentseu::float32 moyenMs = 0.f;
+        nkentseu::float32 medianeMs = 0.f;
         nkentseu::float32 minMs = 0.f;
         nkentseu::float32 maxMs = 0.f;
         nkentseu::float32 p99Ms = 0.f;
         nkentseu::float32 fpsEquivalent = 0.f;
+        nkentseu::uint32 nbDepassements90Hz = 0; // > 11.111 ms (budget 90 Hz)
+        nkentseu::uint32 nbDepassements72Hz = 0; // > 13.889 ms (budget 72 Hz)
+        nkentseu::uint32 nbDepassements60Hz = 0; // > 16.667 ms (budget 60 Hz)
     };
 
     class InteractionVR {
@@ -73,9 +77,11 @@ namespace vr47 {
             // Caméra 3D propre à chaque œil (FOV asymétrique + décalage monde sans jamais réécrire la pose XR)
             nkentseu::renderer::NkCamera3D ConstruireCameraOeil(const nkentseu::xr::NkXrView &vueOeil) const;
 
-            // Position monde actuelle des pieds du visiteur (pour le guide virtuel et l'enregistrement du tracé)
+            // Position monde des pieds et pose 6DoF de l'écouteur audio (position yeux + avant + haut réel)
             nkentseu::math::NkVec3f PositionMondeVisiteur() const { return mPositionPiedsMonde; }
+            nkentseu::math::NkVec3f PositionTeteMonde() const { return mPositionTeteMonde; }
             nkentseu::math::NkVec3f DirectionRegardMonde() const { return mDirectionRegardMonde; }
+            nkentseu::math::NkVec3f DirectionHautTeteMonde() const { return mDirectionHautMonde; }
 
             nkentseu::int32 IndexMeubleSurvole() const { return mIndexMeubleSurvole; }
             nkentseu::int32 IndexMeubleSaisi() const { return mIndexMeubleSaisi; }
@@ -113,7 +119,9 @@ namespace vr47 {
             nkentseu::float32 mYawMondeRad = 0.f;
 
             nkentseu::math::NkVec3f mPositionPiedsMonde = {0.f, 0.f, 3.10f};
+            nkentseu::math::NkVec3f mPositionTeteMonde = {0.f, 1.68f, 3.10f};
             nkentseu::math::NkVec3f mDirectionRegardMonde = {0.f, 0.f, -1.f};
+            nkentseu::math::NkVec3f mDirectionHautMonde = {0.f, 1.f, 0.f};
 
             // Rayon main / visée en coordonnées monde
             bool mMainValide = false;
