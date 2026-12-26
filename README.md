@@ -65,7 +65,8 @@ python3 scripts/creer_paquet_livraison.py --platform windows
 | **`O` / `K`** | Basculer en direct **Collision `OBB` vs `AABB`** (`O`) et **Optimisation S4 *Splatting* vs Naïf** (`K`) |
 | **`U` / `F6`** | Sélectionner le participant d'étude **`P01`..`P06`** (`U`) / Appliquer la perturbation standardisée des chaises (`F6`) |
 | **`F3` / `F4`** (ou `-` / `=`) | Régler l'**IPD** en direct (`±0,5 mm`, plage `54,0` à `74,0 mm`) |
-| **`P` / `F2` / `I`** | Prédiction de pose XR `ON`/`OFF` (`P`) / **Stéréo 2 yeux vs Mono 1 œil** (`F2`) / **Instanciation meubles `ON`/`OFF`** (`I`) |
+| **`P` / `F2` / `I`** | Prédiction de pose XR `ON`/`OFF` (`P`) / **Stéréo 2 yeux vs Mono 1 œil** (`F2`) / **Lots instanciés `HallPiece` `ON`/`OFF`** (`I`, `81 → 44` ordres/œil) |
+| **`F7` / `F8`** | Diminuer / augmenter en direct l'**échelle de résolution VR par œil** (`echelle_rendu` : `0.70` / `0.85` / `1.00`, recréation propre des cibles hors-écran et swapchains) |
 | **`F5` / `F9` / `Retour arrière`** | Sauvegarder l'arrangement (`assets/meubles_sauvegarde.cfg`, rechargé auto au démarrage) / Recharger / Réinitialiser |
 | **`F1` / `F10` / `Échap`** | Afficher/masquer le HUD / Libérer la souris / Quitter proprement (`RequestExit -> End`) |
 

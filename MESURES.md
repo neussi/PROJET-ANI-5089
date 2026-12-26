@@ -27,6 +27,8 @@
 | Patrice (Machine 1, `OpenGL`) | `2026-12-13` *(socle S1/S2)* | **Inactive (`OFF`)** | **`14,041 ms`** | `12,038 / 18,764 ms` | `16,453 ms` | **`71,2 FPS`** |
 | Patrice (Machine 1, `OpenGL`) | `2026-12-21` *(scène complète S3/S4 avec texte 3D vectoriel + audio 3 rayons)* | **Active (`ON`)** | **`16,832 ms`** | `14,084 / 22,062 ms` | `20,899 ms` | **`59,4 FPS`** |
 | Patrice (Machine 1, `OpenGL`) | `2026-12-21` *(scène complète S3/S4)* | **Inactive (`OFF`)** | **`16,466 ms`** | `14,131 / 29,456 ms` | `23,870 ms` | **`60,7 FPS`** |
+| Patrice (Machine 1, `OpenGL`, profil iGPU éco) | `2026-12-25` *(lots `HallPiece` `44` draws/œil, médiane `29,521 ms`)* | **Active (`ON`)** | **`29,504 ms`** | `25,462 / 34,647 ms` | `32,879 ms` | **`33,9 FPS`** |
+| Patrice (Machine 1, `OpenGL`, profil iGPU éco) | `2026-12-25` *(lots `HallPiece` `44` draws/œil, médiane `30,019 ms`)* | **Inactive (`OFF`)** | **`30,202 ms`** | `26,107 / 37,444 ms` | `35,683 ms` | **`33,1 FPS`** |
 | Armel (Machine 2) | *à compléter par Armel* | Active (`ON`) | *à mesurer* | *à mesurer* | *à mesurer* | *à mesurer* |
 | Armel (Machine 2) | *à compléter par Armel* | Inactive (`OFF`) | *à mesurer* | *à mesurer* | *à mesurer* | *à mesurer* |
 
@@ -46,8 +48,8 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1. Balayage naïf + `AABB`** *(référence S2)* | `0,15 m` (`70 × 51 = 3 570`) | `967` *(+36 faux positifs)* | `132,7 µs` | `156,7 µs` | Référence `AABB` | Machine 1 (`2026-12-21`) |
 | **2. Balayage naïf + `OBB` exact** *(S3-1 sans splatting)* | `0,15 m` (`70 × 51 = 3 570`) | **`931`** *(couloir `0,70 m` exact)* | `160,5 µs` | `206,0 µs` | `×1,00` (base `OBB`) | Machine 1 (`2026-12-21`) |
-| **3. Splatting localisé + `OBB` exact** *(S4 actif)* | `0,15 m` (`70 × 51 = 3 570`) | **`931`** *(identique au bit près)* | **`19,2 µs`** (`0,019 ms`) | **`31,8 µs`** | **`×8,38` (`-88,0 %`)** | Machine 1 (`2026-12-21`) |
-| **4. Haute finesse `10 cm` (Splatting + `OBB`)** | `0,10 m` (`104 × 76 = 7 904`) | `2 012` | **`34,9 µs`** (`0,035 ms`) | `73,9 µs` | `×4,60` plus rapide sur `2,2×` plus de cases | Machine 1 (`2026-12-21`) |
+| **3. Splatting localisé + `OBB` exact** *(S4 actif)* | `0,15 m` (`70 × 51 = 3 570`) | **`931`** *(identique au bit près)* | **`19,2 µs`** (`21 déc.`) / **`9,1 µs`** (`25 déc.`) | **`31,8 µs`** / **`14,4 µs`** | **`×8,38` / `×8,29` (`-88,0 %`)** | Machine 1 (`21 & 25 déc. 2026`) |
+| **4. Haute finesse `10 cm` (Splatting + `OBB`)** | `0,10 m` (`104 × 76 = 7 904`) | `2 012` | **`34,9 µs`** (`21 déc.`) / **`19,3 µs`** (`25 déc.`) | `73,9 µs` / `31,0 µs` | `×4,60` plus rapide sur `2,2×` plus de cases | Machine 1 (`21 & 25 déc. 2026`) |
 
 ### Performance de bout en bout (Grille `0,15 m` Splatting + `OBB` + A\* 8-connexe + Lissage par visibilité)
 
@@ -56,7 +58,7 @@
 | Passage fin entre `chaise_1` et `chaise_2` (`0,70 m`, Étape 1) | `18,5 µs` / `20,3 µs` | `91,5 µs` / `149,9 µs` | **`110,0 µs` (`0,110 ms`)** | `30 → 3` segments | Machine 1 (`2026-12-21`) |
 | Étape 1 (`Guichet`) → Étape 2 (`Tableau`) | *(grille déjà à jour)* | `169,8 µs` | **`169,8 µs` (`0,170 ms`)** | `42 → 3` segments | Machine 1 (`2026-12-21`) |
 | Étape 2 (`Tableau`) → Étape 3 (`Point d'eau`) | *(grille déjà à jour)* | `42,3 µs` | **`42,3 µs` (`0,042 ms`)** | `29 → 2` segments | Machine 1 (`2026-12-21`) |
-| **Recalcul complet après fermeture des chaises (`chaise_2 → x=-0,58 m`)** | **`19,2 µs`** | **`79,2 µs`** | **`98,3 µs` (`0,098 ms` moy., `0,144 ms` max)** | `30 → 4` segments (contournement) | Machine 1 (`2026-12-21`) |
+| **Recalcul complet après fermeture des chaises (`chaise_2 → x=-0,58 m`)** | **`19,2 µs`** (`21 déc.`) / **`8,7 µs`** (`25 déc.`) | **`79,2 µs`** / **`35,0 µs`** | **`98,3 µs` (`21 déc.`) / `43,7 µs` (`25 déc.`, max `67,7 µs`)** | `30 → 4` segments (contournement, `persistance_integrite=OK`) | Machine 1 (`21 & 25 déc. 2026`) |
 
 - **Conclusion `VR-47` :** Le recalcul dynamique complet (grille `OBB` + A\* + lissage) ne consomme que **`0,098 ms` en moyenne (`< 0,9 %` d'un budget trame VR à `90 Hz` de `11,1 ms`)**, garantissant une fluidité totale lors du déplacement interactif des meubles.
 
@@ -80,7 +82,30 @@
 
 - **Audit du journal système (`logs/app.log`) :**
   - `0` erreur `[ERR]` de validation `NKXR`, `NKRHI`, `NKRenderer` ou `NKAudio` sur `OpenGL` comme sur `Software`.
-  - `[NkRender3D] bilan etendues : 0 non renseignee(s) sur 59958 soumission(s)`.
+  - `[NkRender3D] bilan etendues : 0 non renseignee(s) sur 59958 soumission(s)` (`21 déc.`) et `0 non renseignee(s) sur 42690 soumission(s)` après regroupement spatialisé de `HallPiece` (`25 déc.`).
+
+### Campagne complémentaire Jalon 4 du `2026-12-25` — Métrologie complète (Médiane, Max, Dépassements de budget), Regroupement `HallPiece` (`81 → 44` ordres/œil) & Courbe d'échelle de résolution VR (`1.00 / 0.85 / 0.70`)
+
+- **Méthode (chapitre 16 — *Rendre deux fois*) :**Conformément à la règle métrologique du chapitre 16 (*ne jamais rendre une moyenne seule : rendre la médiane, le maximum et le nombre d'images dépassant le budget*), `InteractionVR::CalculerBilanCadence()` calcule désormais la **médiane exacte** et les **compteurs de dépassements** vis-à-vis des budgets `90 Hz` (`11,111 ms`), `72 Hz` (`13,889 ms`) et `60 Hz` (`16,667 ms`). Tous les tirs ci-dessous ont été exécutés consécutivement le `2026-12-25` sur **Machine 1** (même régime thermique/fréquence iGPU Intel Iris Xe, V-Sync désactivée, `30` trames de chauffe + `299` trames mesurées sans capture disque pendant le tir).
+- **Deux nouveaux leviers S4 isolés et mesurés avant/après :**
+  1. **Levier 1 & 2 (`src/piece/HallPiece.cpp`) — Regroupement par lots localisés (`SubmitInstanced`) du mètre étalon (`20` segments), des `4` bandeaux lumineux et des `3` vitrages Ouest (+ `18` pieds de meubles) :** chaque sous-ensemble conserve sa propre `NkAABB` locale pour préserver l'élimination hors champ (`21` objets éliminés/œil). Le nombre d'ordres visibles par œil chute de **`81` à `44` (`-37` ordres/œil, soit `-45,7 %`)**, et le nombre total de soumissions sur `330` trames chute de `75 052` à **`42 690` (`-43,1 %`, en éliminant `40` passes de cascades d'ombres inutiles par œil sur les graduations de `4 cm` au sol)**. Sur le second backend CPU `Software`, ce seul regroupement réduit le temps de trame stéréo de **`641,955 ms` à `386,917 ms` (médiane `350,938 ms`, gain `-39,7 %`, `1,6 → 2,6 FPS`)**.
+  2. **Levier 3 (`assets/moteur.cfg`, `src/main.cpp`, touches `F7`/`F8`) — Courbe à 3 niveaux de l'échelle de résolution hors-écran par œil (`echelle_rendu = 1.00 / 0.85 / 0.70`) :** redimensionne proprement les cibles hors-écran et les swapchains `NKXR` en couplant systématiquement `SetRenderSizeOverride`, `SetFinalColorTarget` et `SetImageNative`.
+
+| Configuration (`2026-12-25`, Machine 1, `299` trames) | Cible / œil & Ordres visibles (éliminés) | Moyen (ms) | **Médiane (ms)** | Min / Max (ms) | P99 (ms) | FPS | Dépassements `11,1 / 13,9 / 16,7 ms` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1. Stéréo Avant S4** (`ForGame` brut, `Instancing=OFF`, éch. `1.00`) | `640×720` · `81` (`33`) | `38,501` | **`37,549`** | `26,819 / 54,797` | `51,130` | `26,0` | `299 / 299 / 299` |
+| **2. Stéréo Élagage effets seul** (`Instancing=OFF`, éch. `1.00`) | `640×720` · `81` (`33`) | `31,677` | **`31,443`** | `23,506 / 40,013` | `38,616` | `31,6` | `299 / 299 / 299` |
+| **3. Stéréo + Lots `HallPiece`** (`Instancing=ON`, éch. `1.00`) | `640×720` · **`44` (`21`)** | `29,504` | **`29,521`** | `25,462 / 34,647` | `32,879` | `33,9` | `299 / 299 / 299` |
+| **4. Mono 1 œil référence** (`Instancing=ON`, éch. `1.00`) | `640×720` · `44` (`21`) | `17,982` | **`18,001`** | `13,424 / 21,593` | `20,603` | `55,6` | `299 / 296 / 280` *(stéréo = `×1,64`)* |
+| **5. Stéréo Échelle `0.85`** (`72,25 %` des pixels, `Instancing=ON`) | `544×612` · `44` (`21`) | `27,063` | **`26,328`** | `19,449 / 43,759` | `40,310` | `37,0` | `299 / 299 / 299` |
+| **6. Stéréo Échelle `0.70`** (`49,0 %` des pixels, `Instancing=ON`) | `448×504` · `44` (`21`) | **`19,613`** | **`19,298`** | `17,146 / 23,248` | `22,701` | **`51,0`** | `299 / 299 / 299` *(gain total `-49,1 %`)* |
+| **7. Mono 1 œil Échelle `0.70`** (`Instancing=ON`) | `448×504` · `44` (`21`) | **`12,474`** | **`12,713`** | `8,350 / 15,858` | `15,304` | **`80,2`** | `256 / 22 / 0` *(`0` dépassement `60 Hz`, stéréo = `×1,57`)* |
+| **8. Second Backend (`backend = software`, `5` éch. hors chauffe)** | `640×720` · `44` (`19`) | **`386,917`** | **`350,938`** | `338,595 / 517,467` | `386,307` | **`2,6`** | `5 / 5 / 5` *(`-39,7 %` vs `641,955 ms` avant lots `HallPiece`)* |
+
+- **Enseignements expérimentaux (chapitre 16) :**
+  1. **Gain cumulé S4 en stéréo (`1 → 6`) :** la combinaison `élagage post-traitement + lots localisés HallPiece (81 → 44 ordres/œil) + échelle 0.70` abaisse la trame stéréo de **`38,501 ms` (`médiane 37,549 ms`, `26,0 FPS`) à `19,613 ms` (`médiane 19,298 ms`, `51,0 FPS`)**, soit **`-18,888 ms` (`-49,1 %`, cadence `×1,96`)**.
+  2. **Ordonnée à l'origine non nulle de la droite de remplissage (`1.00 → 0.85 → 0.70`) :** diviser par deux le nombre de pixels (`100 % → 49 %`) fait baisser le temps stéréo de `29,504 ms` à `19,613 ms` (`-9,891 ms`), ce qui révèle un socle incompressible hors-remplissage d'environ **`10,1 ms`** lié aux soumissions CPU/UBO et à la composition, exactement comme prévu par la théorie du chapitre 16.
+  3. **Robustesse de la médiane face à un pic isolé :** lors d'un tir témoin incluant une capture PNG disque à la trame 45 (`VR47_SHOT=45`), le maximum bondit à `653,821 ms` et tire la moyenne à `30,901 ms`, tandis que la **médiane reste stable à `28,846 ms`** — démontrant concrètement pourquoi une moyenne seule trompe le diagnostic VR.
 
 ---
 
