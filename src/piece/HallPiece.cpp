@@ -98,6 +98,7 @@ namespace vr47 {
             else if (ChaineEgale(cle, "vitesse_continue_mps")) outCfg.vitesseContinueMps = NkClamp(LireFlottant(val, 2.2f), 0.5f, 5.f);
             else if (ChaineEgale(cle, "stereo")) outCfg.stereo = (LireEntier(val, 1) != 0);
             else if (ChaineEgale(cle, "instancing_meubles")) outCfg.instancingMeubles = (LireEntier(val, 1) != 0);
+            else if (ChaineEgale(cle, "echelle_rendu")) outCfg.echelleRendu = NkClamp(LireFlottant(val, 1.00f), 0.50f, 1.25f);
             else if (ChaineEgale(cle, "pas_grille_m")) outCfg.pasGrilleM = NkClamp(LireFlottant(val, 0.15f), 0.08f, 0.50f);
             else if (ChaineEgale(cle, "rayon_securite_m")) outCfg.rayonSecuriteM = NkClamp(LireFlottant(val, 0.22f), 0.10f, 0.50f);
             else if (ChaineEgale(cle, "collision_grille_obb")) outCfg.collisionGrilleOBB = (LireEntier(val, 1) != 0);
@@ -222,6 +223,27 @@ namespace vr47 {
 
     void HallPiece::ReinitialiserArrangementInitial() {
         mMeubles = mMeublesInitiaux;
+    }
+
+    bool HallPiece::VerifierIntegritePersistance(const char *cheminTemporaire) const {
+        if (!cheminTemporaire || !*cheminTemporaire) return false;
+        if (!SauvegarderArrangement(cheminTemporaire)) return false;
+
+        HallPiece copie;
+        copie.mCotes = mCotes;
+        const bool okLecture = copie.RechargerArrangement(cheminTemporaire);
+        if (!okLecture || copie.mMeubles.Size() != mMeubles.Size()) {
+            return false;
+        }
+        for (usize i = 0; i < mMeubles.Size(); ++i) {
+            const MeubleHall &a = mMeubles[i];
+            const MeubleHall &b = copie.mMeubles[i];
+            if (!ChaineEgale(a.id, b.id.CStr()) || !ChaineEgale(a.type, b.type.CStr())) return false;
+            if (NkAbs(a.posX - b.posX) > 1e-3f || NkAbs(a.posZ - b.posZ) > 1e-3f) return false;
+            if (NkAbs(a.yawDeg - b.yawDeg) > 0.15f) return false;
+            if (a.mobile != b.mobile || a.etapeCible != b.etapeCible) return false;
+        }
+        return true;
     }
 
     bool HallPiece::ObtenirCibleEtape(int32 numeroEtape, NkVec3f &posOut, NkString &nomOut) const {
@@ -400,12 +422,39 @@ namespace vr47 {
                        NkMat4f::Translate({0.f, Hy + ep * 0.5f, 0.f}) * NkMat4f::Scale({Lx + ep * 2.f, ep, Lz + ep * 2.f}),
                        {0.84f, 0.83f, 0.80f}, 0.90f, 0.0f, false);
 
+        // Lots instanciés localisés spatialement (S4 — Chapitre 16 Leviers 1 & 2) :
+        // garder des NkAABB locales par sous-ensemble préserve l'élimination hors champ (frustum culling)
+        // tout en regroupant les 27 pavés répétitifs d'architecture/mètre + les 18 pieds de meubles.
+        NkDrawCallInstanced lotBandeauxPlafond;
+        lotBandeauxPlafond.mesh = cube;
+        lotBandeauxPlafond.aabb = NkAABB::Empty();
+
+        NkDrawCallInstanced lotVitragesOuest;
+        lotVitragesOuest.mesh = cube;
+        lotVitragesOuest.aabb = NkAABB::Empty();
+
+        NkDrawCallInstanced lotMetreEtalon;
+        lotMetreEtalon.mesh = cube;
+        lotMetreEtalon.aabb = NkAABB::Empty();
+
+        auto ajouterAuLotLocal = [&](NkDrawCallInstanced &lot, const NkMat4f &mat, const NkVec3f &col,
+                                     float32 rugosite, float32 metallique, bool ombreFallback) {
+            if (activerInstancing) {
+                lot.transforms.PushBack(mat);
+                lot.tints.PushBack(col);
+                lot.aabb.Merge(NkAABB::Unit().Transformed(mat));
+            } else {
+                SoumettreBoite(r3d, cube, mat, col, rugosite, metallique, ombreFallback);
+            }
+        };
+
         // Quatre bandeaux lumineux au plafond (repères visuels de perspective)
         for (int lx = -1; lx <= 1; lx += 2) {
             for (int lz = -1; lz <= 1; lz += 2) {
-                SoumettreBoite(r3d, cube,
-                               NkMat4f::Translate({lx * 2.40f, Hy - 0.02f, lz * 1.80f}) * NkMat4f::Scale({1.20f, 0.04f, 0.24f}),
-                               {0.96f, 0.95f, 0.90f}, 0.25f, 0.0f, false);
+                ajouterAuLotLocal(
+                    lotBandeauxPlafond,
+                    NkMat4f::Translate({lx * 2.40f, Hy - 0.02f, lz * 1.80f}) * NkMat4f::Scale({1.20f, 0.04f, 0.24f}),
+                    {0.96f, 0.95f, 0.90f}, 0.25f, 0.0f, false);
             }
         }
 
@@ -457,13 +506,14 @@ namespace vr47 {
 
         // Baies vitrées sur le mur gauche (-X, avancées de 5 mm vers l'intérieur)
         for (int w = -1; w <= 1; ++w) {
-            SoumettreBoite(r3d, cube,
-                           NkMat4f::Translate({-demiX + 0.015f, 1.65f, w * 2.15f})
-                               * NkMat4f::Scale({0.02f, 1.25f, 1.45f}),
-                           {0.52f, 0.76f, 0.92f}, 0.25f, 0.1f, false);
+            ajouterAuLotLocal(
+                lotVitragesOuest,
+                NkMat4f::Translate({-demiX + 0.015f, 1.65f, w * 2.15f})
+                    * NkMat4f::Scale({0.02f, 1.25f, 1.45f}),
+                {0.52f, 0.76f, 0.92f}, 0.25f, 0.1f, false);
         }
 
-        // Deux piliers porteurs intérieurs aux cotes exactes
+        // Deux piliers porteurs intérieurs aux cotes exactes (conservés en SoumettreBoite pour ombres portées)
         const float32 ps = mCotes.pilierSection;
         SoumettreBoite(r3d, cube,
                        NkMat4f::Translate({mCotes.pilier1X, Hy * 0.5f, mCotes.pilier1Z}) * NkMat4f::Scale({ps, Hy, ps}),
@@ -474,19 +524,23 @@ namespace vr47 {
 
         // ── 3. MÈTRE VIRTUEL ÉTALON DE 1,00 m (10 segments de 0,10 m = 1,000 m) ─
         // Règle horizontale posée au sol + pige verticale de 1,00 m graduée tous les 10 cm
+        // Regroupée dans lotMetreEtalon (NkAABB locale 1,15 x 1,05 x 0,10 m) : économise 20 ordres/œil
+        // et 40 passes de cascades d'ombres inutiles sur des graduations de 4 cm au sol.
         for (int seg = 0; seg < 10; ++seg) {
             const bool pair = (seg % 2 == 0);
             const NkVec3f colRegle = pair ? NkVec3f{0.96f, 0.82f, 0.12f} : NkVec3f{0.14f, 0.14f, 0.16f};
             const float32 xSeg = mCotes.metreX - 0.45f + static_cast<float32>(seg) * 0.10f;
-            SoumettreBoite(r3d, cube,
-                           NkMat4f::Translate({xSeg, 0.02f, mCotes.metreZ}) * NkMat4f::Scale({0.10f, 0.04f, 0.08f}),
-                           colRegle, 0.45f, 0.0f, true);
+            ajouterAuLotLocal(
+                lotMetreEtalon,
+                NkMat4f::Translate({xSeg, 0.02f, mCotes.metreZ}) * NkMat4f::Scale({0.10f, 0.04f, 0.08f}),
+                colRegle, 0.45f, 0.0f, true);
 
             const float32 ySeg = 0.05f + static_cast<float32>(seg) * 0.10f;
-            SoumettreBoite(r3d, cube,
-                           NkMat4f::Translate({mCotes.metreX - 0.56f, ySeg, mCotes.metreZ})
-                               * NkMat4f::Scale({0.05f, 0.10f, 0.05f}),
-                           colRegle, 0.45f, 0.0f, true);
+            ajouterAuLotLocal(
+                lotMetreEtalon,
+                NkMat4f::Translate({mCotes.metreX - 0.56f, ySeg, mCotes.metreZ})
+                    * NkMat4f::Scale({0.05f, 0.10f, 0.05f}),
+                colRegle, 0.45f, 0.0f, true);
         }
 
         // ── 4. Mobilier chargé depuis fichier (>= 5 objets saisissables) ─────
@@ -610,8 +664,11 @@ namespace vr47 {
             }
         }
 
-        if (activerInstancing && !lotPieds.transforms.Empty()) {
-            r3d->SubmitInstanced(lotPieds);
+        if (activerInstancing) {
+            if (!lotBandeauxPlafond.transforms.Empty()) r3d->SubmitInstanced(lotBandeauxPlafond);
+            if (!lotVitragesOuest.transforms.Empty())   r3d->SubmitInstanced(lotVitragesOuest);
+            if (!lotMetreEtalon.transforms.Empty())     r3d->SubmitInstanced(lotMetreEtalon);
+            if (!lotPieds.transforms.Empty())           r3d->SubmitInstanced(lotPieds);
         }
     }
 

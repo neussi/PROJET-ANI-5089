@@ -23,6 +23,7 @@ namespace vr47 {
         nkentseu::float32 vitesseContinueMps = 2.20f;
         bool stereo = true;
         bool instancingMeubles = true;
+        nkentseu::float32 echelleRendu = 1.00f;
         nkentseu::float32 pasGrilleM = 0.15f;
         nkentseu::float32 rayonSecuriteM = 0.22f;
         bool collisionGrilleOBB = true;
@@ -73,6 +74,7 @@ namespace vr47 {
             bool ChargerDepuisFichiers(const char *cheminPiece, const char *cheminMeubles);
             bool SauvegarderArrangement(const char *cheminSauvegarde) const;
             bool RechargerArrangement(const char *cheminSauvegarde);
+            bool VerifierIntegritePersistance(const char *cheminTemporaire) const;
             void ReinitialiserArrangementInitial();
 
             const CotesHall &Cotes() const { return mCotes; }
