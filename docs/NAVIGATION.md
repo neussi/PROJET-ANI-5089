@@ -66,3 +66,30 @@ Les deux chaises sont à la même profondeur (z = -0,35 m). L'écart entre leurs
 1. Rapprocher `chaise_2` de `chaise_1` par pas de 2 cm dans le simulateur, avec la touche `N` (cases occupées) affichée, et noter l'écart auquel le passage se ferme. Il doit se fermer dans la zone 0,44 – 0,59 m.
 2. Remettre les deux chaises sans rotation (yaw = 0) et vérifier que le couloir s'élargit.
 3. Mesurer le temps de reconstruction de la grille et de A\* sur ma machine (Machine 2), avec 0,15 m puis 0,10 m, et les reporter dans `MESURES.md` avec la méthode et la date.
+
+---
+
+## 5. Vérification S4 du mode `OBB` (`collision_grille_obb = 1`)
+
+En S4, le mode `OBB` a été activé par défaut (décision S4-1) en réponse à ma décision S3-1. J'ai vérifié s'il rouvre bien le passage entre les deux chaises, avec un script indépendant du moteur : `scripts/verifier_passage_chaises.py`. Il lit `assets/moteur.cfg` et `assets/meubles.cfg`, reproduit la règle de remplissage de `ReconstruireDepuisPiece` (centre de chaque case, mêmes positions que `CelluleVersMonde`, même rotation inverse que `PointDansOBB2D`), puis cherche un chemin entre les deux chaises avec la même règle de voisinage que l'A\* du module (8-connexe, sans couper les coins).
+
+```bash
+python3 scripts/verifier_passage_chaises.py
+```
+
+| Règle | Cases bloquées par les 2 chaises | Passage entre les chaises |
+| :--- | :--- | :--- |
+| `AABB` (ancien mode) | 72 | ouvert |
+| `OBB` (mode actuel, `PointDansOBB2D`) | 80 | **fermé** |
+| `OBB` à coins arrondis (distance au rectangle ≤ 0,22 m) | 72 | ouvert |
+
+**Pourquoi le mode `OBB` actuel ferme le passage.** `PointDansOBB2D` agrandit le rectangle de la chaise de 0,22 m **dans son propre repère** (`demiXElargi = 0,25 + 0,22 = 0,47`). La zone interdite est donc un carré de 0,94 m tourné, dont les **coins dépassent** : un coin est à 0,22 × √2 ≈ 0,31 m de la chaise au lieu de 0,22 m. Avec les rotations de 12° et -10°, les deux coins qui se font face sont presque à la même profondeur (z ≈ +0,01 et z ≈ +0,03) :
+
+- coin de `chaise_1` : x = -0,893 m ; coin de `chaise_2` : x = -0,794 m ;
+- il ne reste entre eux qu'une bande de **0,10 m**, plus étroite qu'une case (0,15 m) : aucun centre de case n'y tombe, le passage est fermé.
+
+Les vraies chaises, elles, sont séparées de **0,61 m** à cet endroit (coins réels en x = -1,153 et x = -0,540). Avec une zone interdite à coins arrondis (tout point à moins de 0,22 m de la chaise), la bande libre fait 0,61 - 0,44 = **0,17 m**, et le passage est ouvert, comme le confirme le script.
+
+**Conséquence.** Le mode `OBB` libère bien des cases autour des meubles très allongés et tournés (le tableau d'affichage à -20°, par exemple), d'où le total `967 → 931` de `MESURES.md`. Mais autour des chaises, il bloque **plus** que l'ancien mode, et il ferme le passage que le sujet demande de garder ouvert. L'écart de 0,70 m annoncé dans `MESURES.md` n'est donc pas rétabli dans la grille. La correction est la décision S4-3 dans `DECISIONS.md`. Je l'ai implémentée en S4 dans `PointDansOBB2D` : la case est bloquée si `ex² + ez² ≤ marge²`, où `ex` et `ez` sont les dépassements du centre hors du rectangle réel de la chaise, dans son repère. C'est exactement la règle `OBB_R` du script.
+
+**À vérifier dans le simulateur** dès que l'application tourne sur ma machine : afficher les cases occupées (`N`), regarder l'espace entre `chaise_1` et `chaise_2`, et lancer la visite (`G`) pour voir si le guide passe entre elles ou les contourne.
