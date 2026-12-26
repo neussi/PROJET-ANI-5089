@@ -26,6 +26,7 @@ namespace vr47 {
             float32 sinYaw = 0.f;
             float32 demiXElargi = 0.5f;
             float32 demiZElargi = 0.5f;
+            float32 marge = 0.22f; // rayon de securite deja ajoute a demiXElargi / demiZElargi
             NkAABB aabbElargie{};
         };
 
@@ -37,7 +38,15 @@ namespace vr47 {
             // localZ = dx * sin(yaw) + dz * cos(yaw)
             const float32 lx =  dx * ob.cosYaw - dz * ob.sinYaw;
             const float32 lz =  dx * ob.sinYaw + dz * ob.cosYaw;
-            return (NkAbs(lx) <= ob.demiXElargi) && (NkAbs(lz) <= ob.demiZElargi);
+            // Decision S4-3 : zone interdite a coins arrondis. La case est bloquee si son centre
+            // est a moins de la marge du rectangle REEL du meuble (demi-taille non elargie).
+            // Le rectangle elargi a des coins qui depassent de marge * racine(2) et fermait le
+            // passage entre chaise_1 et chaise_2 (voir docs/NAVIGATION.md, partie 5).
+            const float32 ex = NkAbs(lx) - (ob.demiXElargi - ob.marge);
+            const float32 ez = NkAbs(lz) - (ob.demiZElargi - ob.marge);
+            const float32 exHors = (ex > 0.f) ? ex : 0.f;
+            const float32 ezHors = (ez > 0.f) ? ez : 0.f;
+            return exHors * exHors + ezHors * ezHors <= ob.marge * ob.marge;
         }
 
         // Opérations de tas binaire min sur mTasOuvert trié par mScoreF
@@ -134,6 +143,7 @@ namespace vr47 {
             ob.sinYaw = NkSin(rad);
             ob.demiXElargi = m.taille.x * 0.5f + mRayonSecurite;
             ob.demiZElargi = m.taille.z * 0.5f + mRayonSecurite;
+            ob.marge = mRayonSecurite;
             NkAABB b = m.CalculerAABBMonde();
             b.min.x -= mRayonSecurite;
             b.max.x += mRayonSecurite;
@@ -154,6 +164,7 @@ namespace vr47 {
             ob.sinYaw = 0.f;
             ob.demiXElargi = demiPilierElargi;
             ob.demiZElargi = demiPilierElargi;
+            ob.marge = mRayonSecurite;
             ob.aabbElargie.min = {px - demiPilierElargi, 0.f, pz - demiPilierElargi};
             ob.aabbElargie.max = {px + demiPilierElargi, c.hauteurY, pz + demiPilierElargi};
             obstacles.PushBack(ob);
